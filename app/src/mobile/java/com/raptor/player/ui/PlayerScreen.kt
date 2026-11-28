@@ -237,6 +237,8 @@ fun PlayerScreen(
     }
 
     var player by remember { mutableStateOf(buildPlayer()) }
+    var playerView by remember { mutableStateOf<PlayerView?>(null) }
+    val playerRef = rememberUpdatedState(player)
 
     // Recarrega o item atual do zero. Usado pelo botão "Tentar novamente" e
     // quando o usuário aperta play com o player em IDLE/erro.
@@ -317,10 +319,13 @@ fun PlayerScreen(
      */
     fun reloadLive() {
         playbackError = null
-        // Base.apk: releaseMediaPlayer() + playVideo(url). A troca da key
-        // `player` dispara o onDispose que libera o antigo; reaproveitar o
-        // mesmo ExoPlayer deixava o decoder preso e o canal congelava.
+        // Base.apk: libera o player e abre de novo com a URL exata. A view
+        // PRECISA ser desanexada antes do release: se a surface ficar ligada
+        // ao player antigo, o BufferQueue enche e a tela congela.
+        playerView?.player = null
+        player.release()
         player = buildPlayer()
+        playerView?.player = player
         player.playWhenReady = true
         player.setMediaItem(mediaItemFor(currentUrl))
         player.prepare()
@@ -490,9 +495,6 @@ fun PlayerScreen(
 
     // Mantém a tela ligada enquanto o player está aberto.
     DisposableEffect(player) {
-        // Captura a instância desta composição: o `player` é um state e, no
-        // onDispose da troca, ele já aponta para o NOVO player. Sem isso o
-        // efeito libera o player recém-criado e deixa o antigo vazando.
         val currentPlayer = player
         val window = context.findActivity()?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -504,7 +506,16 @@ fun PlayerScreen(
             if (!isLive && pos > 5_000L) {
                 runCatching { prefs.saveResumeStable(currentTitle, pos) }
             }
-            currentPlayer.release()
+            // O release na troca é feito em reloadLive(), depois de desanexar
+            // a view. Aqui só vale quando o composable sai da tela.
+        }
+    }
+
+    // Libera o player atual somente ao sair da tela (não na troca do vivo).
+    DisposableEffect(Unit) {
+        onDispose {
+            playerView?.player = null
+            playerRef.value.release()
         }
     }
 
@@ -852,14 +863,18 @@ fun PlayerScreen(
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
-                    this.player = player
                     useController = false
                     setShowNextButton(false)
                     setShowPreviousButton(false)
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    playerView = this
                 }
             },
-            update = { view -> view.resizeMode = resizeMode },
+            update = { view ->
+                // Mantém a surface no player atual após reloadLive().
+                if (view.player !== player) view.player = player
+                view.resizeMode = resizeMode
+            },
             modifier = Modifier.fillMaxSize()
         )
 
