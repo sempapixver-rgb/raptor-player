@@ -1082,19 +1082,6 @@ fun PlayerScreen(
                     }
                 }
 
-                // Posição na fila (ex.: "Episódio 3 de 12").
-                if (items.size > 1) {
-                    Text(
-                        text = "${index + 1} de ${items.size}",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 11.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        textAlign = TextAlign.Center
-                    )
-                }
-
                 // Episódios da série/temporada, embaixo da barra de tempo e
                 // dos controles, para o cliente escolher sem sair do player.
                 if (isSeries && shownGroup != null) {
