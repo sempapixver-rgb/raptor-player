@@ -87,7 +87,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.raptor.player.BuildConfig
 import com.raptor.player.data.Dlna
 import com.raptor.player.data.DlnaDevice
 import com.raptor.player.data.Prefs
@@ -123,11 +122,10 @@ internal fun freshUrl(url: String): String {
 /**
  * Mesmo mecanismo do base.apk: o MIME é informado explicitamente para que o
  * ExoPlayer escolha o analisador correto mesmo quando o servidor responde com
- * Content-Type genérico. Só no flavor mobile; Fire OS continua com fromUri.
+ * Content-Type genérico. Este arquivo é só do Android (flavor mobile).
  */
 @OptIn(UnstableApi::class)
 internal fun mediaItemFor(url: String): ExoMediaItem {
-    if (BuildConfig.FLAVOR != "mobile") return ExoMediaItem.fromUri(url)
     val mime = Util.getAdaptiveMimeTypeForContentType(Util.inferContentType(url))
     return ExoMediaItem.Builder().setUri(url).apply {
         if (!mime.isNullOrBlank()) setMimeType(mime)
@@ -154,9 +152,6 @@ fun PlayerScreen(
     // A aba define se é canal ao vivo. Detectar pela URL classificava filmes
     // .m3u8 como "ao vivo" e ligava o watchdog de reconexão no filme.
     val isLive = !allowSeek
-    // Correções abaixo valem somente para o Android (flavor mobile).
-    // Fire OS/LG continuam com o comportamento que já estava estável.
-    val mobileLiveFix = BuildConfig.FLAVOR == "mobile"
 
     // Sem fila (filme/canal) toca um item só. Com fila (série) os botões
     // Anterior/Próximo trocam o episódio sem fechar o player.
@@ -233,24 +228,15 @@ fun PlayerScreen(
                 DefaultMediaSourceFactory(context).setDataSourceFactory(httpFactory)
             )
             // Mesmo motor do base.apk: DefaultRenderersFactory com extension
-            // renderers no modo PREFER. No Fire OS mantemos o padrão, que já
-            // está estável e não pode ser alterado sem autorização.
+            // renderers no modo PREFER (arquivo exclusivo do Android).
             .setRenderersFactory(
                 DefaultRenderersFactory(context).setExtensionRendererMode(
-                    if (BuildConfig.FLAVOR == "mobile")
-                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
-                    else
-                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
+                    DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
                 )
             )
             .setLoadControl(
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(
-                        if (BuildConfig.FLAVOR == "mobile") 30_000 else 20_000,
-                        if (BuildConfig.FLAVOR == "mobile") 60_000 else 45_000,
-                        1_500,
-                        3_000,
-                    )
+                    .setBufferDurationsMs(30_000, 60_000, 1_500, 3_000)
                     .build()
             )
             .build()
@@ -263,7 +249,9 @@ fun PlayerScreen(
         userPaused = false
         controlsVisible = true
         player.playWhenReady = true
-        player.setMediaItem(mediaItemFor(freshUrl(current.url)))
+        player.setMediaItem(
+            mediaItemFor(if (isLive) current.url else freshUrl(current.url))
+        )
         player.prepare()
         player.play()
     }
@@ -292,7 +280,9 @@ fun PlayerScreen(
                 player.playbackState == Player.STATE_BUFFERING ||
                 player.playerError != null
             ) {
-                player.setMediaItem(mediaItemFor(freshUrl(current.url)))
+                player.setMediaItem(
+            mediaItemFor(if (isLive) current.url else freshUrl(current.url))
+        )
                 player.prepare()
             }
             player.play()
@@ -321,6 +311,19 @@ fun PlayerScreen(
         playbackError = null
         player.playWhenReady = true
         player.setMediaItem(mediaItemFor(freshUrl(currentUrl)))
+        player.prepare()
+        player.play()
+    }
+
+    /**
+     * Canal ao vivo volta com a URL exata, como no base.apk.
+     * Nunca acrescenta `r=`: vários servidores rejeitam parâmetro novo e
+     * devolvem erro/tela preta. Também não guarda posição (live não tem seek).
+     */
+    fun reloadLive() {
+        playbackError = null
+        player.playWhenReady = true
+        player.setMediaItem(mediaItemFor(currentUrl))
         player.prepare()
         player.play()
     }
@@ -412,17 +415,14 @@ fun PlayerScreen(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                // O base.apk também reconecta canais ao vivo quando o servidor
-                // recusa a conexão. No Android fazemos o mesmo; Fire OS fica
-                // como estava. Nunca pedimos ao usuário para tentar de novo.
+                // Igual ao base.apk: reconecta com a URL exata do canal.
+                // Colocar `r=` no live fazia vários servidores devolverem erro.
                 playbackError = error.message ?: "Não foi possível reproduzir"
                 val tries = retryRef.value
-                if (tries < 3 && (!isLive || mobileLiveFix)) {
+                if (tries < 3) {
                     retryCount = tries + 1
                     playbackError = null
-                    // URL nova e posição preservada: repetir a mesma faz o
-                    // servidor devolver o erro. Em canal ao vivo a posição é 0.
-                    reloadPreservingPosition()
+                    if (isLive) reloadLive() else reloadPreservingPosition()
                 }
             }
 
@@ -430,9 +430,9 @@ fun PlayerScreen(
                 when (playbackState) {
                     Player.STATE_READY -> {
                         playbackError = null
-                        // Canais ao vivo podem ficar horas abertos: uma queda
-                        // antiga não pode consumir as tentativas de uma nova.
-                        if (mobileLiveFix) retryCount = 0
+                        // Canal pode ficar horas aberto: uma queda antiga não
+                        // pode consumir as tentativas de uma reconexão nova.
+                        retryCount = 0
                         // Autoplay: garante que comece sozinho quando o vídeo fica pronto.
                         // Nunca reativa com o app em segundo plano.
                         if (!player.playWhenReady && foregroundRef.value) {
@@ -448,13 +448,11 @@ fun PlayerScreen(
                             appliedRef.value.value = true
                         }
                     }
-                    // O base.apk reconecta o canal quando a transmissão termina.
-                    // Sem isso a última imagem congela ou a tela fica preta.
+                    // O base.apk reconecta quando a transmissão termina.
                     Player.STATE_ENDED -> {
-                        if (mobileLiveFix && isLive) {
-                            playbackError = null
+                        if (isLive) {
                             retryCount = 0
-                            reloadPreservingPosition()
+                            reloadLive()
                         }
                     }
                     else -> Unit
@@ -465,16 +463,13 @@ fun PlayerScreen(
         onDispose { player.removeListener(listener) }
     }
 
-    // Watchdog: alguns servidores recusam a primeira conexão e o ExoPlayer fica
-    // preso em BUFFERING sem disparar onPlayerError. Se o relógio não andar por
-    // 10 s, recarregamos o item — sem isso o filme/canal abria e ficava preto.
+    // Watchdog: se ficar preso em BUFFERING sem disparar erro, recarrega.
+    // No ao vivo usa a URL exata (sem `r=`) para não derrubar a conexão.
     LaunchedEffect(player) {
         while (true) {
             delay(2_000)
-            if (!foregroundRef.value) continue
-            if (player.playbackState != Player.STATE_BUFFERING ||
-                (isLive && !mobileLiveFix)
-            ) continue
+            if (!foregroundRef.value || userPausedRef.value) continue
+            if (player.playbackState != Player.STATE_BUFFERING) continue
             val before = player.currentPosition
             delay(10_000)
             if (player.playbackState != Player.STATE_BUFFERING ||
@@ -486,7 +481,7 @@ fun PlayerScreen(
                 continue
             }
             retryCount = tries + 1
-            reloadPreservingPosition()
+            if (isLive) reloadLive() else reloadPreservingPosition()
         }
     }
 
@@ -574,18 +569,15 @@ fun PlayerScreen(
         }
     }
 
-    // Canais ao vivo: se o relógio parar, abrimos de novo com URL nova —
-    // mesma correção da LG. O servidor prende a conexão antiga e a imagem
-    // some; com o parâmetro novo a reconexão volta na primeira tentativa.
-    // Nenhum seek em canal ao vivo, por pedido do usuário.
+    // Canais ao vivo: se o relógio parar por 30 s, reabre com a URL exata.
+    // Sem `r=` e sem seek — era isso que fazia o servidor devolver erro.
     LaunchedEffect(player, current.url) {
         var lastPosition = -1L
         var stalled = 0
         while (true) {
             delay(10_000)
-            val url = currentUrl
-            if (!isLive || !player.isPlaying ||
-                player.playbackState != Player.STATE_READY
+            if (!isLive || !foregroundRef.value || userPausedRef.value ||
+                !player.isPlaying || player.playbackState != Player.STATE_READY
             ) {
                 lastPosition = -1L
                 stalled = 0
@@ -594,11 +586,8 @@ fun PlayerScreen(
             val pos = player.currentPosition
             if (lastPosition >= 0 && pos <= lastPosition + 500L) stalled += 1 else stalled = 0
             lastPosition = pos
-            if (stalled >= 2) {
-                player.playWhenReady = true
-                player.setMediaItem(mediaItemFor(freshUrl(url)))
-                player.prepare()
-                player.play()
+            if (stalled >= 3) {
+                reloadLive()
                 stalled = 0
                 lastPosition = -1L
             }
@@ -1200,12 +1189,16 @@ fun PlayerScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = formatTime(if (scrubbing) scrubPosition else position),
-                        color = Color.White,
-                        fontSize = 12.sp
-                    )
-                    Spacer(Modifier.width(10.dp))
+                    // No ao vivo não há posição nem duração: o ExoPlayer mostra
+                    // só a janela do buffer (20s / 59s), que confundia o usuário.
+                    if (!isLive) {
+                        Text(
+                            text = formatTime(if (scrubbing) scrubPosition else position),
+                            color = Color.White,
+                            fontSize = 12.sp
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
                     if (!isLive && duration > 0) {
                         Slider(
                             value = (if (scrubbing) scrubPosition else position)
@@ -1255,12 +1248,14 @@ fun PlayerScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = if (duration > 0) formatTime(duration) else "",
-                        color = Color.White,
-                        fontSize = 12.sp
-                    )
+                    if (!isLive) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = if (duration > 0) formatTime(duration) else "",
+                            color = Color.White,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
         }
