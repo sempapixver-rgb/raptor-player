@@ -81,7 +81,6 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -218,12 +217,12 @@ fun PlayerScreen(
     // segue isso por padrão; o navegador da LG segue sozinho — por isso lá
     // funciona. Aqui liberamos o redirecionamento e damos mais tempo de
     // conexão, que no celular (Wi-Fi/4G) costuma ser mais lento que no Fire TV.
-    val player = remember {
+    fun buildPlayer(): ExoPlayer {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(30_000)
             .setReadTimeoutMs(30_000)
-        ExoPlayer.Builder(context)
+        return ExoPlayer.Builder(context)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(context).setDataSourceFactory(httpFactory)
             )
@@ -234,13 +233,10 @@ fun PlayerScreen(
                     DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
                 )
             )
-            .setLoadControl(
-                DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(30_000, 60_000, 1_500, 3_000)
-                    .build()
-            )
             .build()
     }
+
+    var player by remember { mutableStateOf(buildPlayer()) }
 
     // Recarrega o item atual do zero. Usado pelo botão "Tentar novamente" e
     // quando o usuário aperta play com o player em IDLE/erro.
@@ -316,12 +312,15 @@ fun PlayerScreen(
     }
 
     /**
-     * Canal ao vivo volta com a URL exata, como no base.apk.
-     * Nunca acrescenta `r=`: vários servidores rejeitam parâmetro novo e
-     * devolvem erro/tela preta. Também não guarda posição (live não tem seek).
+     * Mesmo fluxo do base.apk (releaseMediaPlayer + playVideo): libera o
+     * player e abre de novo com a URL exata. Sem `r=` e sem seek no ao vivo.
      */
     fun reloadLive() {
         playbackError = null
+        // Base.apk: releaseMediaPlayer() + playVideo(url). A troca da key
+        // `player` dispara o onDispose que libera o antigo; reaproveitar o
+        // mesmo ExoPlayer deixava o decoder preso e o canal congelava.
+        player = buildPlayer()
         player.playWhenReady = true
         player.setMediaItem(mediaItemFor(currentUrl))
         player.prepare()
@@ -415,11 +414,20 @@ fun PlayerScreen(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                // Igual ao base.apk: reconecta com a URL exata do canal.
-                // Colocar `r=` no live fazia vários servidores devolverem erro.
+                // Base.apk: erro 1002 reconecta na hora, sem contador.
+                if (error.errorCode == 1002) {
+                    retryCount = 0
+                    playbackError = null
+                    if (isLive) reloadLive() else reloadPreservingPosition()
+                    return
+                }
                 playbackError = error.message ?: "Não foi possível reproduzir"
                 val tries = retryRef.value
-                if (tries < 3) {
+                if (tries > 3) {
+                    // Depois de 4 tentativas o base.apk mostra a imagem de
+                    // espera em vez de ficar reconectando sem parar.
+                    playbackError = "Não foi possível reproduzir. Verifique sua conexão."
+                } else {
                     retryCount = tries + 1
                     playbackError = null
                     if (isLive) reloadLive() else reloadPreservingPosition()
@@ -463,28 +471,6 @@ fun PlayerScreen(
         onDispose { player.removeListener(listener) }
     }
 
-    // Watchdog: se ficar preso em BUFFERING sem disparar erro, recarrega.
-    // No ao vivo usa a URL exata (sem `r=`) para não derrubar a conexão.
-    LaunchedEffect(player) {
-        while (true) {
-            delay(2_000)
-            if (!foregroundRef.value || userPausedRef.value) continue
-            if (player.playbackState != Player.STATE_BUFFERING) continue
-            val before = player.currentPosition
-            delay(10_000)
-            if (player.playbackState != Player.STATE_BUFFERING ||
-                player.currentPosition > before + 500L
-            ) continue
-            val tries = retryRef.value
-            if (tries >= 3) {
-                playbackError = "O vídeo não carregou. Verifique sua conexão."
-                continue
-            }
-            retryCount = tries + 1
-            if (isLive) reloadLive() else reloadPreservingPosition()
-        }
-    }
-
     // Mesma correção da LG: em alguns aparelhos o primeiro play() é recusado
     // e o vídeo fica parado. Insiste algumas vezes se o vídeo ficou pronto
     // mas não começou — nunca se o usuário pausou ou o app saiu de plano.
@@ -504,17 +490,21 @@ fun PlayerScreen(
 
     // Mantém a tela ligada enquanto o player está aberto.
     DisposableEffect(player) {
+        // Captura a instância desta composição: o `player` é um state e, no
+        // onDispose da troca, ele já aponta para o NOVO player. Sem isso o
+        // efeito libera o player recém-criado e deixa o antigo vazando.
+        val currentPlayer = player
         val window = context.findActivity()?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             // Salva a posição final somente se o player chegou a carregar e
             // avançou de verdade — salvar 0 apagava a retomada.
-            val pos = player.currentPosition
+            val pos = currentPlayer.currentPosition
             if (!isLive && pos > 5_000L) {
                 runCatching { prefs.saveResumeStable(currentTitle, pos) }
             }
-            player.release()
+            currentPlayer.release()
         }
     }
 
