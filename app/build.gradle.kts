@@ -36,10 +36,10 @@ android {
         }
     }
 
-    // CÃ³pias do mesmo app:
-    //  - mobile: celular / TV Box (minSdk 23)
-    //  - firetv: Fire TV / Fire Stick antigos (Fire OS 5 = API 22), minSdk 21
-    //  - store: ediÃ§Ã£o de loja (somente ativaÃ§Ã£o do aparelho e vÃ­deos de exemplo)
+    // Cópias do mesmo app, com fontes separadas:
+    //  - mobile: celular / TV Box (minSdk 23) — src/mobile + src/shared
+    //  - firetv: Fire TV / Fire Stick antigos (Fire OS 5 = API 22) — src/firetv + src/shared
+    //  - store: edição de loja (somente ativação e vídeos de exemplo)
     flavorDimensions += "store"
 
     productFlavors {
@@ -67,17 +67,19 @@ android {
     }
 
     sourceSets {
-        // O tema Ã© o Ãºnico cÃ³digo comum Ã s duas ediÃ§Ãµes. Todo o resto da
-        // versÃ£o completa fica em src/full e nunca Ã© compilado no flavor store,
-        // para que nenhuma string de configuraÃ§Ã£o entre no APK de loja.
+        // Codigo comum das versoes completas fica em src/shared.
+        // PlayerScreen/ChannelsScreen sao separados: src/mobile (Android) e
+        // src/firetv (Fire OS). Assim uma correcao no Android nao recompila
+        // nem altera o comportamento do Fire TV. O flavor store nao usa nada
+        // disso, para que nenhuma string de configuracao entre no APK de loja.
         getByName("main") {
             java.setSrcDirs(listOf("src/common/java"))
         }
         getByName("mobile") {
-            java.setSrcDirs(listOf("src/full/java"))
+            java.setSrcDirs(listOf("src/mobile/java", "src/shared/java"))
         }
         getByName("firetv") {
-            java.setSrcDirs(listOf("src/full/java"))
+            java.setSrcDirs(listOf("src/firetv/java", "src/shared/java"))
         }
         getByName("store") {
             java.setSrcDirs(listOf("src/store/java"))
