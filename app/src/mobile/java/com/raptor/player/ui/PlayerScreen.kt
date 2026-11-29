@@ -5,6 +5,7 @@ import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import android.util.Rational
 import android.view.WindowManager
@@ -188,6 +189,8 @@ fun PlayerScreen(
     var playbackError by remember { mutableStateOf<String?>(null) }
     var retryCount by remember { mutableIntStateOf(0) }
     val retryRef = rememberUpdatedState(retryCount)
+    // Evita saltos em cascata se o servidor continuar devolvendo 404.
+    var lastLiveRescueMs by remember { mutableLongStateOf(0L) }
     // Guarda do watchdog: nunca recarrega vídeo com o app em segundo plano.
     var appInForeground by remember { mutableStateOf(true) }
     val foregroundRef = rememberUpdatedState(appInForeground)
@@ -235,12 +238,14 @@ fun PlayerScreen(
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorInfo): Long {
                 if (!isLive) return super.getRetryDelayMsFor(loadErrorInfo)
                 val error = loadErrorInfo.exception
-                val delay = when {
-                    error is HttpDataSource.InvalidResponseCodeException -> 500L
-                    error is FileNotFoundException -> 500L
-                    // TIME_UNSET continua TIME_UNSET (erro realmente fatal).
-                    else -> super.getRetryDelayMsFor(loadErrorInfo).coerceAtMost(2_000L)
-                }
+                val isGone = error is HttpDataSource.InvalidResponseCodeException ||
+                    error is FileNotFoundException
+                // 404 = segmento que já saiu da janela do servidor. Repetir a
+                // mesma URL mantinha mediaPos preso (59,88) e o decoder sem
+                // input. Abrir o erro aqui deixa onPlayerError saltar para a
+                // borda do vivo no MESMO player, sem Init/Release.
+                val delay = if (isGone) C.TIME_UNSET
+                            else super.getRetryDelayMsFor(loadErrorInfo).coerceAtMost(2_000L)
                 Log.w(
                     "RAPTOR_RETRY",
                     "tentativa=${loadErrorInfo.errorCount} erro=${error.javaClass.simpleName} " +
@@ -248,9 +253,6 @@ fun PlayerScreen(
                 )
                 return delay
             }
-
-            override fun getMinimumLoadableRetryCount(dataType: Int): Int =
-                if (isLive) Int.MAX_VALUE else super.getMinimumLoadableRetryCount(dataType)
         }
         val built = ExoPlayer.Builder(context)
             .setMediaSourceFactory(
@@ -460,6 +462,18 @@ fun PlayerScreen(
                 // exatamente o que congelava a imagem ("carregar tudo").
                 if (isLive) {
                     playbackError = null
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastLiveRescueMs >= 2_000L) {
+                        lastLiveRescueMs = now
+                        Log.w("RAPTOR_LIVE", "segmento indisponível: seek para a borda do vivo")
+                        if (player.playbackState != Player.STATE_IDLE) {
+                            player.seekToDefaultPosition()
+                        } else {
+                            player.prepare()
+                        }
+                        player.playWhenReady = true
+                        player.play()
+                    }
                     return
                 }
                 // Filmes/séries continuam com a reconexão antiga.
