@@ -82,9 +82,13 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
+import java.io.FileNotFoundException
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.raptor.player.R
@@ -224,9 +228,29 @@ fun PlayerScreen(
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(30_000)
             .setReadTimeoutMs(30_000)
+        // Canal ao vivo nunca pode ser reaberto por causa de um 404 isolado
+        // (segmento que já saiu da janela do servidor). Tentar o mesmo pedaço
+        // dentro do Loader mantém player, decoder e surface intactos.
+        val liveRetryPolicy = object : DefaultLoadErrorHandlingPolicy() {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorInfo): Long {
+                if (!isLive) return super.getRetryDelayMsFor(loadErrorInfo)
+                val error = loadErrorInfo.exception
+                return when {
+                    error is HttpDataSource.InvalidResponseCodeException -> 500L
+                    error is FileNotFoundException -> 500L
+                    // TIME_UNSET continua TIME_UNSET (erro realmente fatal).
+                    else -> super.getRetryDelayMsFor(loadErrorInfo).coerceAtMost(2_000L)
+                }
+            }
+
+            override fun getMinimumLoadableRetryCount(dataType: Int): Int =
+                if (isLive) Int.MAX_VALUE else super.getMinimumLoadableRetryCount(dataType)
+        }
         return ExoPlayer.Builder(context)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(context).setDataSourceFactory(httpFactory)
+                DefaultMediaSourceFactory(context)
+                    .setDataSourceFactory(httpFactory)
+                    .setLoadErrorHandlingPolicy(liveRetryPolicy)
             )
             // Mesmo motor do base.apk: DefaultRenderersFactory com extension
             // renderers no modo PREFER (arquivo exclusivo do Android).
@@ -422,23 +446,28 @@ fun PlayerScreen(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                // Base.apk: erro 1002 reconecta na hora, sem contador.
+                // Ao vivo não se reabre: a política de retry acima já ficou
+                // tentando o segmento sem derrubar o player. Recriar aqui era
+                // exatamente o que congelava a imagem ("carregar tudo").
+                if (isLive) {
+                    playbackError = null
+                    return
+                }
+                // Filmes/séries continuam com a reconexão antiga.
                 if (error.errorCode == 1002) {
                     retryCount = 0
                     playbackError = null
-                    if (isLive) reloadLive() else reloadPreservingPosition()
+                    reloadPreservingPosition()
                     return
                 }
                 playbackError = error.message ?: "Não foi possível reproduzir"
                 val tries = retryRef.value
                 if (tries > 3) {
-                    // Depois de 4 tentativas o base.apk mostra a imagem de
-                    // espera em vez de ficar reconectando sem parar.
                     playbackError = "Não foi possível reproduzir. Verifique sua conexão."
                 } else {
                     retryCount = tries + 1
                     playbackError = null
-                    if (isLive) reloadLive() else reloadPreservingPosition()
+                    reloadPreservingPosition()
                 }
             }
 
@@ -464,12 +493,10 @@ fun PlayerScreen(
                             appliedRef.value.value = true
                         }
                     }
-                    // O base.apk reconecta quando a transmissão termina.
                     Player.STATE_ENDED -> {
-                        if (isLive) {
-                            retryCount = 0
-                            reloadLive()
-                        }
+                        // Canal ao vivo não tem "fim": recriar o player aqui
+                        // também causava o Congelamento. A playlist HLS continua
+                        // sendo atualizada na mesma sessão.
                     }
                     else -> Unit
                 }
@@ -573,10 +600,9 @@ fun PlayerScreen(
         }
     }
 
-    // O base.apk NÃO tem watchdog de relógio parado. Ele só reconecta quando
-    // o player avisa erro 1002 ou STATE_ENDED. O watchdog anterior disparava
-    // reconexões em loop quando a imagem congelava, esgotando o decoder e a
-    // surface (waitForFreeSlotThenRelock TIMED_OUT). Removido de propósito.
+    // O base.apk NÃO tem watchdog de relógio parado. Aqui o vivo também não
+    // recarrega mais em erro/STATE_ENDED: qualquer recarga recriava o decoder e
+    // congelava a imagem. O retry agora fica dentro do Loader do Media3.
 
     // Esconde os controles sozinhos (só enquanto o vídeo está rodando).
     LaunchedEffect(controlsVisible, isPlaying) {
