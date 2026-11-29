@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import android.util.Rational
+import android.view.LayoutInflater
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -86,6 +87,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.raptor.player.R
 import com.raptor.player.data.Dlna
 import com.raptor.player.data.DlnaDevice
 import com.raptor.player.data.Prefs
@@ -843,17 +845,19 @@ fun PlayerScreen(
     ) {
         AndroidView(
             factory = { ctx ->
-                PlayerView(ctx).apply {
-                    useController = false
-                    // SurfaceView/BLAST trava neste aparelho: a decoder enche a
-                    // BufferQueue e para de receber frames. TextureView usa o
-                    // caminho por SurfaceTexture e evita esse bloqueio.
-                    setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW)
-                    setShowNextButton(false)
-                    setShowPreviousButton(false)
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    playerView = this
-                }
+                // SurfaceView/BLAST trava neste aparelho: a decoder enche a
+                // BufferQueue e para de receber frames. O XML abaixo força o
+                // PlayerView a usar TextureView (SurfaceTexture), sem mudar
+                // os controles nem os modos de enquadramento.
+                (LayoutInflater.from(ctx)
+                    .inflate(R.layout.player_texture_view, null, false) as PlayerView)
+                    .apply {
+                        useController = false
+                        setShowNextButton(false)
+                        setShowPreviousButton(false)
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        playerView = this
+                    }
             },
             update = { view ->
                 // Mantém a surface no player atual após reloadLive().
