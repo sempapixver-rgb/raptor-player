@@ -5,6 +5,7 @@ import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import android.util.Log
 import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -86,6 +87,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.util.EventLogger
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
 import java.io.FileNotFoundException
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -233,18 +235,24 @@ fun PlayerScreen(
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorInfo): Long {
                 if (!isLive) return super.getRetryDelayMsFor(loadErrorInfo)
                 val error = loadErrorInfo.exception
-                return when {
+                val delay = when {
                     error is HttpDataSource.InvalidResponseCodeException -> 500L
                     error is FileNotFoundException -> 500L
                     // TIME_UNSET continua TIME_UNSET (erro realmente fatal).
                     else -> super.getRetryDelayMsFor(loadErrorInfo).coerceAtMost(2_000L)
                 }
+                Log.w(
+                    "RAPTOR_RETRY",
+                    "tentativa=${loadErrorInfo.errorCount} erro=${error.javaClass.simpleName} " +
+                        "msg=${error.message} delay=$delay"
+                )
+                return delay
             }
 
             override fun getMinimumLoadableRetryCount(dataType: Int): Int =
                 if (isLive) Int.MAX_VALUE else super.getMinimumLoadableRetryCount(dataType)
         }
-        return ExoPlayer.Builder(context)
+        val built = ExoPlayer.Builder(context)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(context)
                     .setDataSourceFactory(httpFactory)
@@ -258,6 +266,9 @@ fun PlayerScreen(
                 )
             )
             .build()
+        // Diagnóstico temporário: mostra troca de faixa/formato e fim de stream.
+        built.addListener(EventLogger("RAPTOR"))
+        return built
     }
 
     var player by remember { mutableStateOf(buildPlayer()) }
