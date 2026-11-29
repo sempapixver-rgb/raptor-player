@@ -267,7 +267,7 @@ fun PlayerScreen(
             )
             .build()
         // Diagnóstico temporário: mostra troca de faixa/formato e fim de stream.
-        built.addListener(EventLogger("RAPTOR"))
+        built.addAnalyticsListener(EventLogger())
         return built
     }
 
