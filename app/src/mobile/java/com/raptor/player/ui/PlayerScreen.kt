@@ -845,6 +845,10 @@ fun PlayerScreen(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false
+                    // SurfaceView/BLAST trava neste aparelho: a decoder enche a
+                    // BufferQueue e para de receber frames. TextureView usa o
+                    // caminho por SurfaceTexture e evita esse bloqueio.
+                    setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW)
                     setShowNextButton(false)
                     setShowPreviousButton(false)
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
