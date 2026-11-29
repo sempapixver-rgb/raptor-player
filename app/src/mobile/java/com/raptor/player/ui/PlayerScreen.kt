@@ -314,16 +314,17 @@ fun PlayerScreen(
     }
 
     /**
-     * Mesmo fluxo do base.apk (releaseMediaPlayer + playVideo): libera o
-     * player e abre de novo com a URL exata. Sem `r=` e sem seek no ao vivo.
+     * Fluxo exato do base.apk (releaseMediaPlayer + playVideo): stop(),
+     * release(), setPlayer(null), cria outro player, setPlayer(novo) ANTES do
+     * prepare. Sem `r=` e sem seek no ao vivo. A view só é desanexada DEPOIS
+     * do release — desanexar antes deixava a surface órfã e o BufferQueue
+     * entrava em TIMED_OUT.
      */
     fun reloadLive() {
         playbackError = null
-        // Base.apk: libera o player e abre de novo com a URL exata. A view
-        // PRECISA ser desanexada antes do release: se a surface ficar ligada
-        // ao player antigo, o BufferQueue enche e a tela congela.
-        playerView?.player = null
+        player.stop()
         player.release()
+        playerView?.player = null
         player = buildPlayer()
         playerView?.player = player
         player.playWhenReady = true
@@ -570,30 +571,10 @@ fun PlayerScreen(
         }
     }
 
-    // Canais ao vivo: se o relógio parar por 30 s, reabre com a URL exata.
-    // Sem `r=` e sem seek — era isso que fazia o servidor devolver erro.
-    LaunchedEffect(player, current.url) {
-        var lastPosition = -1L
-        var stalled = 0
-        while (true) {
-            delay(10_000)
-            if (!isLive || !foregroundRef.value || userPausedRef.value ||
-                !player.isPlaying || player.playbackState != Player.STATE_READY
-            ) {
-                lastPosition = -1L
-                stalled = 0
-                continue
-            }
-            val pos = player.currentPosition
-            if (lastPosition >= 0 && pos <= lastPosition + 500L) stalled += 1 else stalled = 0
-            lastPosition = pos
-            if (stalled >= 3) {
-                reloadLive()
-                stalled = 0
-                lastPosition = -1L
-            }
-        }
-    }
+    // O base.apk NÃO tem watchdog de relógio parado. Ele só reconecta quando
+    // o player avisa erro 1002 ou STATE_ENDED. O watchdog anterior disparava
+    // reconexões em loop quando a imagem congelava, esgotando o decoder e a
+    // surface (waitForFreeSlotThenRelock TIMED_OUT). Removido de propósito.
 
     // Esconde os controles sozinhos (só enquanto o vídeo está rodando).
     LaunchedEffect(controlsVisible, isPlaying) {
