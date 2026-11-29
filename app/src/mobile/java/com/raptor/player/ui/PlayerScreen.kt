@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import android.util.Rational
-import android.view.LayoutInflater
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -91,7 +90,6 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
 import java.io.FileNotFoundException
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.raptor.player.R
 import com.raptor.player.data.Dlna
 import com.raptor.player.data.DlnaDevice
 import com.raptor.player.data.Prefs
@@ -871,22 +869,19 @@ fun PlayerScreen(
     ) {
         AndroidView(
             factory = { ctx ->
-                // SurfaceView/BLAST trava neste aparelho: a decoder enche a
-                // BufferQueue e para de receber frames. O XML abaixo força o
-                // PlayerView a usar TextureView (SurfaceTexture), sem mudar
-                // os controles nem os modos de enquadramento.
-                (LayoutInflater.from(ctx)
-                    .inflate(R.layout.player_texture_view, null, false) as PlayerView)
-                    .apply {
-                        useController = false
-                        setShowNextButton(false)
-                        setShowPreviousButton(false)
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        playerView = this
-                    }
+                // Volta ao SurfaceView do base.apk: com TextureView a
+                // SurfaceTexture do app parava de consumir frames e travava.
+                // O 404 agora é tratado no Loader, sem recriar o player.
+                PlayerView(ctx).apply {
+                    useController = false
+                    setShowNextButton(false)
+                    setShowPreviousButton(false)
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    playerView = this
+                }
             },
             update = { view ->
-                // Mantém a surface no player atual após reloadLive().
+                // Mantém a surface ligada ao player atual.
                 if (view.player !== player) view.player = player
                 view.resizeMode = resizeMode
             },
