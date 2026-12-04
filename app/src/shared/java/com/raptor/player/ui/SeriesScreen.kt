@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.raptor.player.BuildConfig
 import com.raptor.player.data.Category
 import com.raptor.player.data.ContentStore
 import com.raptor.player.data.Episode
@@ -83,7 +84,7 @@ fun SeriesScreen(
     cacheKey: String = "",
     refreshKey: Int = 0,
     active: Boolean = true,
-    onPlayEpisode: (queue: List<PlayItem>, index: Int) -> Unit,
+    onPlayEpisode: (queue: List<PlayItem>, index: Int, series: MediaEntry) -> Unit,
     onToggleFavorite: (MediaEntry) -> Unit
 ) {
     var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
@@ -303,7 +304,8 @@ fun SeriesScreen(
             favoritesCount = favoritesSeries.size,
             recentsCount = recentsSeries.size,
             modifier = Modifier.width(196.dp),
-            showAll = false
+            showAll = false,
+            showSearch = BuildConfig.FLAVOR != "firetv"
         )
 
         Box(
@@ -394,7 +396,7 @@ private fun SeriesDetailView(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onStar: () -> Unit,
-    onPlayEpisode: (List<PlayItem>, Int) -> Unit,
+    onPlayEpisode: (List<PlayItem>, Int, MediaEntry) -> Unit,
     active: Boolean = true
 ) {
     var seasonIndex by remember(detail?.id) { mutableIntStateOf(0) }
@@ -741,7 +743,7 @@ private fun SeriesDetailView(
                                     },
                                 onPlay = {
                                     val ep = episodes[index]
-                                    onPlayEpisode(playQueue, indexById[ep.id] ?: 0)
+                                    onPlayEpisode(playQueue, indexById[ep.id] ?: 0, entry)
                                 }
                             )
                         }

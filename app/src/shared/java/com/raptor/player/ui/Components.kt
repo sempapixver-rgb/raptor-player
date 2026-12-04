@@ -269,7 +269,10 @@ fun CategoryPanel(
     categoryLabel: String = "Buscar categorias",
     // "Tudo" só faz sentido em Canais. Em Filmes/Séries a lista completa é
     // pesada demais, então a pasta é obrigatória (como na versão da LG).
-    showAll: Boolean = true
+    showAll: Boolean = true,
+    // No Fire TV a barra de busca lateral fica escondida (pedido do usuário):
+    // o controle remoto digita mal e a busca por nome continua no topo da aba.
+    showSearch: Boolean = true
 ) {
     var query by remember { mutableStateOf("") }
     val filtered = categories.filter {
@@ -293,14 +296,16 @@ fun CategoryPanel(
             .background(RaptorSurfaceHigh.copy(alpha = 0.35f))
             .padding(horizontal = 10.dp, vertical = 10.dp)
     ) {
-        SearchField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = categoryLabel,
-            modifier = Modifier.fillMaxWidth()
-        )
+        if (showSearch) {
+            SearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = categoryLabel,
+                modifier = Modifier.fillMaxWidth()
+            )
 
-        Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
+        }
 
         // Tudo, Favoritos, Visto recentemente e as categorias ficam na MESMA
         // lista rolável, como na referência: nada fixo, sem traço no meio e

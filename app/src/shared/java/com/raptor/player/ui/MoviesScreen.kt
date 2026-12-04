@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.raptor.player.BuildConfig
 import com.raptor.player.data.Category
 import com.raptor.player.data.ContentStore
 import com.raptor.player.data.MediaEntry
@@ -239,7 +240,8 @@ fun MoviesScreen(
             favoritesCount = favoritesVod.size,
             recentsCount = recentsVod.size,
             modifier = Modifier.width(196.dp),
-            showAll = false
+            showAll = false,
+            showSearch = BuildConfig.FLAVOR != "firetv"
         )
 
         Box(

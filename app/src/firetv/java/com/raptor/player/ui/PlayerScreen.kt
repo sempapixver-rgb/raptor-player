@@ -308,7 +308,7 @@ fun PlayerScreen(
     }
 
     /** Move o v├¡deo para um ponto escolhido (barra de tempo ou "Pular abertura"). */
-    fun seekTo(ms: Long) {
+    fun seekTo(ms: Long, reveal: Boolean = true) {
         // Canais ao vivo n├úo t├¬m ponto fixo: seek neles pode travar a transmiss├úo.
         if (isLive) return
         val target = ms.coerceIn(0L, if (duration > 0L) duration else Long.MAX_VALUE)
@@ -317,7 +317,32 @@ fun PlayerScreen(
         player.seekTo(target)
         position = target
         scrubPosition = target
-        controlsVisible = true
+        // Seek pelo controle com os controles escondidos NAO abre a barra:
+        // assim da para apertar esquerda/direita varias vezes sem perder o foco.
+        if (reveal) controlsVisible = true
+    }
+
+    // Aviso central de quanto o controle pulou (some sozinho).
+    var seekHint by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(seekHint) {
+        if (seekHint != null) {
+            delay(900)
+            seekHint = null
+        }
+    }
+
+    /** 10 s no toque; segurando a tecla acelera ate 5 min. */
+    fun remoteStep(repeats: Int): Long = when {
+        repeats <= 0 -> 10_000L
+        repeats < 10 -> 30_000L
+        repeats < 20 -> 60_000L
+        else -> 300_000L
+    }
+
+    fun stepLabel(step: Long): String {
+        val abs = if (step < 0) -step else step
+        val label = if (abs >= 60_000L) "${abs / 60_000L} min" else "${abs / 1000L} s"
+        return (if (step < 0) "−" else "+") + label
     }
 
     // S├│ epis├│dios de s├®rie usam fila com avan├ºo autom├ítico. Canais ao vivo
@@ -760,6 +785,30 @@ fun PlayerScreen(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
                     // Bot├Áes de m├¡dia do controle (play/pause e faixas).
+                    // Teclas separadas de play/pause de alguns controles.
+                    Key.MediaPlay -> {
+                        userPaused = false
+                        playbackError = null
+                        player.playWhenReady = true
+                        if (player.playbackState == Player.STATE_IDLE ||
+                            player.playbackState == Player.STATE_ENDED
+                        ) {
+                            player.setMediaItem(ExoMediaItem.fromUri(freshUrl(current.url)))
+                            player.prepare()
+                        }
+                        player.play()
+                        controlsVisible = true
+                        true
+                    }
+
+                    Key.MediaPause -> {
+                        userPaused = true
+                        player.playWhenReady = false
+                        player.pause()
+                        controlsVisible = true
+                        true
+                    }
+
                     Key.MediaPlayPause -> {
                         togglePlay()
                         controlsVisible = true
@@ -779,10 +828,12 @@ fun PlayerScreen(
                     // ÔÅ¬ / ÔÅ® do controle: volta/avanza 10 s em v├¡deos com dura├º├úo.
                     Key.MediaRewind, Key.MediaFastForward -> {
                         if (!isLive && duration > 0) {
-                            val step = if (event.key == Key.MediaFastForward) 10_000L else -10_000L
-                            seekTo(player.currentPosition + step)
+                            val dir = if (event.key == Key.MediaFastForward) 1L else -1L
+                            // 10 s no toque; eventos repetidos (segurar) aceleram ate 5 min.
+                            val step = remoteStep(event.nativeKeyEvent.repeatCount) * dir
+                            seekTo(player.currentPosition + step, reveal = controlsVisible)
+                            seekHint = stepLabel(step)
                         }
-                        controlsVisible = true
                         true
                     }
 
@@ -797,9 +848,18 @@ fun PlayerScreen(
                         true
                     }
 
-                    // Esquerda/direita s├│ mostram os controles (sem avan├ºo/retorno).
+                    // Com os controles escondidos, esquerda/direita voltam/avancam.
+                    // Com os controles abertos, navegam entre os botoes.
                     Key.DirectionLeft, Key.DirectionRight -> {
-                        if (!controlsVisible) {
+                        if (!controlsVisible && !isLive && duration > 0) {
+                            // Com os controles escondidos, esquerda/direita fazem
+                            // o papel de voltar/avancar (10 s, acelerando ao segurar).
+                            val dir = if (event.key == Key.DirectionRight) 1L else -1L
+                            val step = remoteStep(event.nativeKeyEvent.repeatCount) * dir
+                            seekTo(player.currentPosition + step, reveal = false)
+                            seekHint = stepLabel(step)
+                            true
+                        } else if (!controlsVisible) {
                             controlsVisible = true
                             true
                         } else {
@@ -857,6 +917,24 @@ fun PlayerScreen(
                     detectTapGestures { toggleControls() }
                 }
         )
+
+        // Feedback do pulo feito pelo controle (some em menos de 1 s).
+        seekHint?.let { hint ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .background(Color(0xCC000000), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = hint,
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
 
         if (controlsVisible) {
             Column(

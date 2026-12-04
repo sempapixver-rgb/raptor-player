@@ -195,6 +195,9 @@ class Prefs(context: Context) {
                 }
             )
         }
-        sp.edit().putString(key, arr.toString()).apply()
+        // commit(): grava no disco na hora. No Fire TV Stick o sistema encerra
+        // o app em segundo plano e o apply() assíncrono podia perder o
+        // histórico (favoritos/recents) antes de chegar ao disco.
+        sp.edit().putString(key, arr.toString()).commit()
     }
 }

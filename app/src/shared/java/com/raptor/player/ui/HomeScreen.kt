@@ -150,12 +150,17 @@ fun HomeScreen(session: Session, onSwitch: () -> Unit) {
         favorites = prefs.favorites()
     }
 
-    fun playEpisode(queue: List<PlayItem>, index: Int) {
+    fun playEpisode(queue: List<PlayItem>, index: Int, series: MediaEntry) {
         val item = queue.getOrNull(index)
         if (item == null || item.url.isBlank()) {
             toast = "Episódio sem link de reprodução"
             return
         }
+        // A série entra em "Visto recentemente" ao abrir qualquer episódio.
+        // Antes só filmes e canais eram gravados, por isso a aba ficava vazia
+        // para séries.
+        prefs.addRecent(series)
+        recents = prefs.recents()
         playing = PlayRequest(queue, index, autoAdvance = true, allowSeek = true)
     }
 
@@ -223,7 +228,7 @@ fun HomeScreen(session: Session, onSwitch: () -> Unit) {
                         cacheKey = session.key(),
                         refreshKey = refreshTick,
                         active = current == null,
-                        onPlayEpisode = { queue, index -> playEpisode(queue, index) },
+                        onPlayEpisode = { queue, index, series -> playEpisode(queue, index, series) },
                         onToggleFavorite = { toggleFavorite(it) }
                     )
 
