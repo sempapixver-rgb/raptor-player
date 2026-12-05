@@ -413,7 +413,10 @@ export const styles = StyleSheet.create({
     borderColor: colors.accent,
   },
   tileArt: {
-    height: s(324),
+    // A altura acompanha a largura real da coluna (capa 2:3), entao a grade
+    // nunca estoura quando a tela muda de tamanho.
+    width: '100%',
+    aspectRatio: 2 / 3,
     borderRadius: s(10),
     backgroundColor: colors.panelSoft,
     alignItems: 'center',

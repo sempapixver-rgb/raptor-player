@@ -55,6 +55,7 @@ export function PlayerScreen({
   const [reload, setReload] = useState(0);
   const [overlay, setOverlay] = useState(true);
   const [dlnaOpen, setDlnaOpen] = useState(false);
+  const [seekHint, setSeekHint] = useState('');
 
   const player = useRef<VideoPlayer | null>(null);
   const attemptRef = useRef(0);
@@ -72,6 +73,10 @@ export function PlayerScreen({
   const saveTick = useRef(0);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userSeeked = useRef(false);
+  // Seek pelo controle: toque = 10 s; segurando acelera ate 5 min, como no
+  // player do Fire OS.
+  const seekBurst = useRef({dir: 0, at: 0, step: 10});
+  const seekHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const statusRef = useRef<Status>('loading');
   const updateStatus = useCallback((next: Status) => {
     statusRef.current = next;
@@ -404,6 +409,14 @@ export function PlayerScreen({
     return () => clearTimeout(timer);
   }, [overlay, status]);
 
+  useEffect(() => {
+    return () => {
+      if (seekHintTimer.current) {
+        clearTimeout(seekHintTimer.current);
+      }
+    };
+  }, []);
+
   const toggle = useCallback(() => {
     const video = player.current;
     if (!video) {
@@ -467,6 +480,28 @@ export function PlayerScreen({
     [allowSeek, isLive, resumeKey, showOverlay],
   );
 
+  const seekByKey = useCallback(
+    (direction: 1 | -1) => {
+      const now = Date.now();
+      const burst = seekBurst.current;
+      const continuing = burst.dir === direction && now - burst.at < 1200;
+      const step = continuing
+        ? Math.min(burst.step === 10 ? 30 : burst.step * 2, 300)
+        : 10;
+      burst.dir = direction;
+      burst.at = now;
+      burst.step = step;
+      seek(direction * step);
+      const label = step >= 60 ? Math.round(step / 60) + ' min' : step + ' s';
+      setSeekHint((direction > 0 ? '+' : '-') + label);
+      if (seekHintTimer.current) {
+        clearTimeout(seekHintTimer.current);
+      }
+      seekHintTimer.current = setTimeout(() => setSeekHint(''), 1200);
+    },
+    [seek],
+  );
+
   const safeIndex = Math.max(0, Math.min(index, Math.max(0, list.length - 1)));
   const previous = safeIndex > 0 ? list[safeIndex - 1] : null;
   const next =
@@ -499,9 +534,9 @@ export function PlayerScreen({
     if (type === 'playPause') {
       toggle();
     } else if (type === 'rewind') {
-      seek(-10);
+      seekByKey(-1);
     } else if (type === 'fastForward') {
-      seek(10);
+      seekByKey(1);
     } else {
       showOverlay();
     }
@@ -562,6 +597,11 @@ export function PlayerScreen({
               style={styles.pbtnBig}
               hasTVPreferredFocus
             />
+            {seekHint ? (
+              <View style={styles.seekHint}>
+                <Text style={styles.seekHintText}>{seekHint}</Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.playerBottom}>
@@ -691,6 +731,16 @@ const styles = StyleSheet.create({
     marginHorizontal: s(14),
     backgroundColor: 'rgba(255,255,255,0.18)',
   },
+  seekHint: {
+    marginTop: s(24),
+    borderRadius: 999,
+    paddingHorizontal: s(30),
+    paddingVertical: s(10),
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    borderWidth: 1,
+    borderColor: colors.accent,
+  },
+  seekHintText: {color: colors.text, fontSize: f(26), fontWeight: '800'},
   progress: {marginBottom: s(12), padding: s(10)},
   bar: {height: s(8), borderRadius: s(4), backgroundColor: 'rgba(255,255,255,0.2)'},
   fill: {height: s(8), borderRadius: s(4), backgroundColor: colors.accent},

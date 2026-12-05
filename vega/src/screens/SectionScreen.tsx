@@ -31,7 +31,7 @@ import {clearPlaylistCache} from '../core/m3u';
 import {readJSON, writeJSON} from '../core/storage';
 import {seriesEpisodes} from '../core/xtream';
 import type {Category, Entry, Kind, PlayHandler, SourceConfig} from '../types';
-import {colors, f, radius, s, screenWidth} from '../theme';
+import {colors, f, radius, s} from '../theme';
 
 const TITLES: Record<Kind, string> = {
   LIVE: 'Canais',
@@ -41,6 +41,12 @@ const TITLES: Record<Kind, string> = {
 
 const FAV = '__fav__';
 const RECENT = '__recent__';
+
+/** Mensagem util para o cliente e para o suporte: inclui o motivo real. */
+function errorText(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message : '';
+  return message ? fallback + ' (' + message + ')' : fallback;
+}
 
 type Props = {
   source: SourceConfig;
@@ -103,12 +109,10 @@ export function SectionScreen({source, kind, onExit, onPlay, backRef}: Props) {
       try {
         const cats = await loadCategories(source, kind);
         const saved = await readJSON<string>(key, '');
+        // A pasta salva pode ter desaparecido do servidor: valida sempre.
+        const savedCat = cats.some(cat => cat.id === saved) ? saved : '';
         const initial =
-          kind === 'LIVE'
-            ? saved || ''
-            : cats.find(cat => cat.id === saved)?.id ||
-              cats[0]?.id ||
-              '';
+          kind === 'LIVE' ? savedCat : savedCat || cats[0]?.id || '';
         if (alive) {
           setCategories(cats);
           setActiveCat(initial);
@@ -116,9 +120,14 @@ export function SectionScreen({source, kind, onExit, onPlay, backRef}: Props) {
             setLoading(false);
           }
         }
-      } catch {
+      } catch (error) {
         if (alive) {
-          setError('Nao foi possivel carregar agora. Confira a conexao.');
+          setError(
+            errorText(
+              error,
+              'Nao foi possivel carregar agora. Confira a conexao.',
+            ),
+          );
           setLoading(false);
         }
       }
@@ -156,9 +165,9 @@ export function SectionScreen({source, kind, onExit, onPlay, backRef}: Props) {
           );
         }
       })
-      .catch(() => {
+      .catch(error => {
         if (alive) {
-          setError('Nao foi possivel carregar esta pasta.');
+          setError(errorText(error, 'Nao foi possivel carregar esta pasta.'));
         }
       })
       .finally(() => {
@@ -462,22 +471,25 @@ export function SectionScreen({source, kind, onExit, onPlay, backRef}: Props) {
                 />
               }
               renderItem={({item, index}) => (
-                <Tile
-                  entry={item}
-                  onPress={() => select(item, index)}
-                  onFocus={() => {
-                    setSelected(item);
-                    try {
-                      gridRef.current?.scrollToIndex({
-                        index,
-                        viewPosition: 0.5,
-                        animated: false,
-                      });
-                    } catch {
-                      // Fora da janela renderizada: o foco rola sozinho.
-                    }
-                  }}
-                />
+                <View style={styles.gridCell}>
+                  <Tile
+                    entry={item}
+                    style={styles.tileInGrid}
+                    onPress={() => select(item, index)}
+                    onFocus={() => {
+                      setSelected(item);
+                      try {
+                        gridRef.current?.scrollToIndex({
+                          index,
+                          viewPosition: 0.5,
+                          animated: false,
+                        });
+                      } catch {
+                        // Fora da janela renderizada: o foco rola sozinho.
+                      }
+                    }}
+                  />
+                </View>
               )}
             />
           )}
@@ -563,9 +575,9 @@ function EpisodeList({
           setError('Nenhum episodio encontrado para esta serie.');
         }
       })
-      .catch(() => {
+      .catch(error => {
         if (alive) {
-          setError('Nao foi possivel carregar os episodios.');
+          setError(errorText(error, 'Nao foi possivel carregar os episodios.'));
         }
       })
       .finally(() => {
@@ -606,9 +618,6 @@ function EpisodeList({
     />
   );
 }
-
-const panelWidth = s(330);
-const previewWidth = s(570);
 
 const styles = StyleSheet.create({
   fill: {flex: 1},
@@ -658,7 +667,8 @@ const styles = StyleSheet.create({
   clock: {color: colors.textSoft, fontSize: f(24), marginRight: s(24)},
   body: {flex: 1, flexDirection: 'row'},
   panel: {
-    width: panelWidth,
+    // Percentual: acompanha a tela sem estourar quando o canvas e menor.
+    width: '17.2%',
     borderRightWidth: 1,
     borderRightColor: colors.line,
     backgroundColor: 'rgba(27,38,30,0.35)',
@@ -701,10 +711,16 @@ const styles = StyleSheet.create({
   itemNum: {color: colors.textDim, fontSize: f(19), width: s(60)},
   itemLogo: {width: s(72), height: s(56), marginRight: s(16), borderRadius: s(7)},
   itemName: {flex: 1, color: colors.text, fontSize: f(28)},
-  gridRow: {flexDirection: 'row'},
+  gridRow: {flexDirection: 'row', justifyContent: 'flex-start'},
+  // Cada celula ocupa exatamente 1/4 da largura; o padding vira o espaco
+  // entre cartoes. Assim a ultima linha nao estica quando sobra item.
+  gridCell: {width: '25%', padding: s(10)},
+  // A largura quem define e a celula; o cartao nao precisa crescer.
+  tileInGrid: {flex: 0, marginRight: 0, marginBottom: 0},
   gridContent: {paddingBottom: s(30)},
   preview: {
-    width: previewWidth,
+    // Percentual (mesma proporcao do desenho de 1920): nada fica para fora.
+    width: '29.7%',
     borderLeftWidth: 1,
     borderLeftColor: colors.line,
     marginLeft: s(24),
@@ -746,6 +762,4 @@ const styles = StyleSheet.create({
   episodeFocused: {borderColor: colors.accent, backgroundColor: colors.panelSoft},
   episodeNum: {color: colors.accent, fontSize: f(18), fontWeight: '800', width: s(66)},
   episodeName: {flex: 1, color: colors.text, fontSize: f(22)},
-  // Largura usada apenas como referência de composição (LG: 1920px).
-  reference: {width: screenWidth},
 });

@@ -9,7 +9,7 @@ import {
   PRIVACY_URL,
 } from '../config/app';
 import type {SourceConfig} from '../types';
-import {colors, f, radius, s, space} from '../theme';
+import {colors, f, radius, s, scale, screenHeight, screenWidth, space} from '../theme';
 
 type Props = {
   source: SourceConfig;
@@ -99,6 +99,12 @@ export function SettingsScreen({
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Pacote</Text>
             <Text style={styles.rowValue}>{PACKAGE_ID}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Tela</Text>
+            <Text style={styles.rowValue}>
+              {screenWidth}x{screenHeight} dp · {scale.toFixed(2)}x
+            </Text>
           </View>
           <Text style={styles.note}>
             Este aplicativo e um tocador de video. Ele nao inclui, hospeda nem

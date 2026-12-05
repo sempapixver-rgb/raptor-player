@@ -6,7 +6,7 @@ um **tocador de vídeo** com ativação por código, sem conteúdo embutido.
 
 - Pacote: `com.raptor.player.store`
 - Componente: `com.raptor.player.store.main`
-- Versão: `1.0.1` (build `2026112701`)
+- Versão: `1.0.3` (build `2026120401`)
 - Vega OS: mínimo e alvo `1.2`
 - Arquitetura: `armv7` (Fire TV Stick 4K Select)
 

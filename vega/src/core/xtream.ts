@@ -1,4 +1,4 @@
-import {fetchWithFallback} from './media';
+import {fetchTimed} from './media';
 import type {Category, Entry, Kind, SourceConfig} from '../types';
 
 /** Aceita host puro, URL com barra no fim ou com /player_api.php. */
@@ -22,8 +22,24 @@ export function normalizeBase(raw: string): string {
   return base.replace(/\/+$/, '');
 }
 
-function apiUrl(source: SourceConfig, params: Record<string, string>): string {
+/**
+ * Base que realmente respondeu, por servidor. Igual ao Fire OS: quando o
+ * link vem em https mas o servidor so aceita http, a base corrigida passa a
+ * valer para categorias, pastas, episodios e para as URLs de video.
+ */
+const workingBases = new Map<string, string>();
+
+function baseFor(source: SourceConfig): string {
   const base = normalizeBase(source.baseUrl || '');
+  return workingBases.get(base) || base;
+}
+
+function toHttp(url: string): string {
+  return url.replace(/^https:/i, 'http:');
+}
+
+function apiUrl(source: SourceConfig, params: Record<string, string>): string {
+  const base = baseFor(source);
   const query = [
     'username=' + encodeURIComponent(source.username || ''),
     'password=' + encodeURIComponent(source.password || ''),
@@ -34,12 +50,59 @@ function apiUrl(source: SourceConfig, params: Record<string, string>): string {
   return base + '/player_api.php?' + query.join('&');
 }
 
-async function getJSON<T>(url: string): Promise<T> {
-  const response = await fetchWithFallback(url);
+/**
+ * Busca JSON com tempo limite generoso (listas grandes demoram) e queda para
+ * http quando o certificado https do servidor falha. A base que funcionou
+ * fica memorizada e e usada nas proximas chamadas.
+ */
+async function getJSON<T>(url: string, source: SourceConfig): Promise<T> {
+  let response = await fetchTimed(url, undefined, 30000);
+  if (!response || !response.ok) {
+    if (/^https:/i.test(url)) {
+      const fallback = await fetchTimed(toHttp(url), undefined, 30000);
+      if (fallback && fallback.ok) {
+        response = fallback;
+        const base = normalizeBase(source.baseUrl || '');
+        if (base) {
+          workingBases.set(base, toHttp(base));
+        }
+      }
+    }
+  }
   if (!response || !response.ok) {
     throw new Error(response ? 'HTTP ' + response.status : 'Sem resposta');
   }
-  return (await response.json()) as T;
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new Error('Resposta invalida do servidor');
+  }
+}
+
+/** Aceita array puro ou objetos com a lista em "categories"/"items"/"data". */
+function parseList<T>(data: unknown): T[] {
+  if (Array.isArray(data)) {
+    return data as T[];
+  }
+  if (data && typeof data === 'object') {
+    const object = data as Record<string, unknown>;
+    for (const key of ['categories', 'items', 'data']) {
+      if (Array.isArray(object[key])) {
+        return object[key] as T[];
+      }
+    }
+    for (const value of Object.values(object)) {
+      if (Array.isArray(value)) {
+        return value as T[];
+      }
+    }
+  }
+  return [];
+}
+
+function cleanId(value: unknown): string {
+  const id = value == null ? '' : String(value).trim();
+  return id === 'undefined' || id === 'null' ? '' : id;
 }
 
 type RawCategory = {
@@ -57,32 +120,34 @@ type RawStream = {
   category_id?: string | number;
   rating?: string | number;
   container_extension?: string;
+  year?: string | number;
   num?: string | number;
 };
 
-const ACTIONS: Record<Kind, {categories: string; items: string; idField: string}> = {
+const ACTIONS: Record<Kind, {categories: string; items: string}> = {
   LIVE: {
     categories: 'get_live_categories',
     items: 'get_live_streams',
-    idField: 'stream_id',
   },
   VOD: {
     categories: 'get_vod_categories',
     items: 'get_vod_streams',
-    idField: 'stream_id',
   },
   SERIES: {
     categories: 'get_series_categories',
     items: 'get_series',
-    idField: 'series_id',
   },
 };
 
-function toEntry(raw: RawStream, kind: Kind, categoryName?: string): Entry {
-  const id = String(
+function toEntry(raw: RawStream, kind: Kind, categoryName?: string): Entry | null {
+  const id = cleanId(
     kind === 'SERIES' ? raw.series_id ?? raw.stream_id : raw.stream_id ?? raw.series_id,
   );
+  if (!id) {
+    return null;
+  }
   const ratingValue = Number(raw.rating);
+  const yearValue = Number(raw.year);
   return {
     id,
     name: String(raw.name || raw.title || 'Sem nome'),
@@ -91,6 +156,7 @@ function toEntry(raw: RawStream, kind: Kind, categoryName?: string): Entry {
     categoryId: raw.category_id != null ? String(raw.category_id) : undefined,
     category: categoryName,
     rating: Number.isFinite(ratingValue) ? ratingValue : undefined,
+    year: Number.isFinite(yearValue) && yearValue > 0 ? yearValue : undefined,
     ext: raw.container_extension ? String(raw.container_extension) : undefined,
   };
 }
@@ -99,16 +165,20 @@ export async function categories(
   source: SourceConfig,
   kind: Kind,
 ): Promise<Category[]> {
-  const data = await getJSON<RawCategory[]>(
+  const data = await getJSON<unknown>(
     apiUrl(source, {action: ACTIONS[kind].categories}),
+    source,
   );
-  if (!Array.isArray(data)) {
-    return [];
+  const list = parseList<RawCategory>(data);
+  const out: Category[] = [];
+  for (const raw of list) {
+    const id = cleanId(raw.category_id);
+    if (!id) {
+      continue;
+    }
+    out.push({id, name: String(raw.category_name || 'Sem nome')});
   }
-  return data.map(item => ({
-    id: String(item.category_id ?? ''),
-    name: String(item.category_name || 'Sem nome'),
-  }));
+  return out;
 }
 
 export async function items(
@@ -120,11 +190,16 @@ export async function items(
   if (categoryId) {
     params.category_id = categoryId;
   }
-  const data = await getJSON<RawStream[]>(apiUrl(source, params));
-  if (!Array.isArray(data)) {
-    return [];
+  const data = await getJSON<unknown>(apiUrl(source, params), source);
+  const list = parseList<RawStream>(data);
+  const out: Entry[] = [];
+  for (const raw of list) {
+    const entry = toEntry(raw, kind);
+    if (entry) {
+      out.push(entry);
+    }
   }
-  return data.map(raw => toEntry(raw, kind));
+  return out;
 }
 
 /** Todos os itens da aba, usado pela busca global e por Favoritos. */
@@ -139,7 +214,7 @@ export function playUrl(source: SourceConfig, entry: Entry): string {
   if (entry.url) {
     return entry.url;
   }
-  const base = normalizeBase(source.baseUrl || '');
+  const base = baseFor(source);
   const user = encodeURIComponent(source.username || '');
   const pass = encodeURIComponent(source.password || '');
   if (!base || !user || !pass) {
@@ -152,7 +227,7 @@ export function playUrl(source: SourceConfig, entry: Entry): string {
   }
   const ext = entry.ext || 'mp4';
   if (entry.kind === 'SERIES') {
-    // Uma serie inteira nao tem URL direta: só o episodio (seriesId) tem.
+    // Uma serie inteira nao tem URL direta: so o episodio (seriesId) tem.
     if (!entry.seriesId) {
       return '';
     }
@@ -167,42 +242,77 @@ type RawEpisode = {
   title?: string;
   container_extension?: string;
   season?: string | number;
-  info?: {plot?: string; movie_image?: string; duration_secs?: string | number};
+  info?: {
+    name?: string;
+    plot?: string;
+    movie_image?: string;
+    duration_secs?: string | number;
+  };
 };
 
 type RawSeriesInfo = {
-  episodes?: Record<string, RawEpisode[]>;
-  info?: {plot?: string; cover?: string};
+  episodes?: Record<string, RawEpisode[]> | RawEpisode[];
+  info?: {name?: string; plot?: string; cover?: string};
 };
 
-/** Episodios de uma serie, achatados em uma lista unica. */
+/**
+ * Episodios de uma serie, achatados em uma lista unica e ordenados por
+ * temporada/numero. Aceita o formato novo (objeto por temporada) e o antigo
+ * (array unico), como o cliente do Fire OS.
+ */
 export async function seriesEpisodes(
   source: SourceConfig,
   series: Entry,
 ): Promise<Entry[]> {
   const data = await getJSON<RawSeriesInfo>(
     apiUrl(source, {action: 'get_series_info', series_id: series.id}),
+    source,
   );
-  const seasons = data?.episodes || {};
-  const list: Entry[] = [];
-  for (const seasonKey of Object.keys(seasons)) {
-    const episodes = seasons[seasonKey] || [];
-    for (const episode of episodes) {
-      list.push({
-        id: String(episode.id ?? ''),
-        name:
-          String(episode.episode_num ?? '?') +
-          '. ' +
-          String(episode.title || 'Episodio'),
-        kind: 'SERIES',
-        logo: episode.info?.movie_image || series.logo,
-        plot: episode.info?.plot || '',
-        ext: episode.container_extension || 'mp4',
-        categoryId: series.id,
-        category: 'Temporada ' + String(episode.season ?? seasonKey),
-        seriesId: series.id,
+  const rawEpisodes = data?.episodes;
+  const flat: Array<{season: number; number: number; entry: Entry}> = [];
+
+  const addEpisodes = (list: RawEpisode[], seasonFromKey?: number) => {
+    for (const episode of list || []) {
+      const id = cleanId(episode.id);
+      if (!id) {
+        continue;
+      }
+      const season = Number(episode.season ?? seasonFromKey ?? 1);
+      const number = Number(episode.episode_num ?? 0);
+      const title =
+        String(episode.info?.name || '').trim() ||
+        String(episode.title || '').trim() ||
+        'Episodio ' + (number || '?');
+      flat.push({
+        season: Number.isFinite(season) && season > 0 ? season : 1,
+        number: Number.isFinite(number) && number > 0 ? number : 0,
+        entry: {
+          id,
+          name: number > 0 ? number + '. ' + title : title,
+          kind: 'SERIES',
+          logo: episode.info?.movie_image || series.logo,
+          plot: episode.info?.plot || '',
+          ext: episode.container_extension || 'mp4',
+          categoryId: series.id,
+          category: 'Temporada ' + (Number.isFinite(season) && season > 0 ? season : 1),
+          seriesId: series.id,
+        },
       });
     }
+  };
+
+  if (Array.isArray(rawEpisodes)) {
+    addEpisodes(rawEpisodes);
+  } else if (rawEpisodes && typeof rawEpisodes === 'object') {
+    for (const key of Object.keys(rawEpisodes)) {
+      const season = Number(key);
+      addEpisodes(
+        rawEpisodes[key],
+        Number.isFinite(season) && season > 0 ? season : undefined,
+      );
+    }
   }
-  return list;
+
+  flat.sort((a, b) => a.season - b.season || a.number - b.number);
+  return flat.map(item => item.entry);
 }

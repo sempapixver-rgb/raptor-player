@@ -2,8 +2,10 @@ import {Dimensions} from 'react-native';
 
 /**
  * Layout de referencia: 1920x1080 (mesmo desenho do app LG webOS).
- * Toda medida e convertida para a resolucao real da TV, entao a interface
- * se ajusta sozinha ao aparelho, sem depender de tamanho fixo.
+ *
+ * O Vega desenha o conteudo em 960x540 dp (1080p a 2x). Por isso a escala
+ * correta nos aparelhos Vega e 0,5. O piso antigo de 0,85 aumentava tudo em
+ * 70% e fazia paineis e cartoes estourarem a tela. A escala agora e exata.
  */
 const window = Dimensions.get('window');
 
@@ -11,15 +13,14 @@ export const screenWidth = window.width;
 export const screenHeight = window.height;
 
 // Usa a menor das duas razoes para nao estourar nem na largura nem na altura.
-// Sem teto baixo: em 4K a interface acompanha a TV, nao fica pequena.
 const ratio = Math.min(screenWidth / 1920, screenHeight / 1080);
-export const scale = Math.max(0.85, Math.min(2, ratio));
+export const scale = Math.max(0.3, Math.min(2, ratio));
 
 /** Converte medida do desenho (1920x1080) para a TV atual. */
 export const s = (px: number): number => Math.round(px * scale);
 
-/** Fonte com piso de legibilidade em televisores menores. */
-export const f = (px: number): number => Math.max(15, Math.round(px * scale));
+/** Fonte proporcional: sem piso que estoure os paineis. */
+export const f = (px: number): number => Math.max(9, Math.round(px * scale));
 
 /** Paleta unica: identidade visual do app LG, portada para a Vega. */
 export const colors = {

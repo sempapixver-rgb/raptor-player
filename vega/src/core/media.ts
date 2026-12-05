@@ -41,7 +41,7 @@ export async function fetchTimed(
  */
 export async function fetchWithFallback(
   url: string,
-  timeoutMs = 15000,
+  timeoutMs = 30000,
 ): Promise<Response | null> {
   const primary = await fetchTimed(url, undefined, timeoutMs);
   if (primary && primary.ok) {
@@ -63,17 +63,33 @@ export async function fetchWithFallback(
 /**
  * O player nativo nao segue redirecionamento entre protocolos (302 de
  * http para https, por exemplo). Uma consulta HEAD resolve o destino final
- * antes de entregar a URL ao player. Sem resposta no tempo limite, a URL
+ * antes de entregar a URL ao player. Se o servidor recusar HEAD (405/501),
+ * um GET de 1 byte faz o mesmo papel. Sem resposta no tempo limite, a URL
  * original e mantida para nao atrasar o inicio.
  */
 export async function resolveRedirect(url: string): Promise<string> {
   if (!/^https?:\/\//i.test(url)) {
     return url;
   }
-  const resolved = await fetchTimed(
+  const head = await fetchTimed(
     url,
     {method: 'HEAD', redirect: 'follow'} as RequestInit,
-    2500,
+    4000,
   );
-  return resolved?.url || url;
+  if (head?.url && head.url !== url) {
+    return head.url;
+  }
+  if (head?.ok) {
+    return head.url || url;
+  }
+  const probe = await fetchTimed(
+    url,
+    {
+      method: 'GET',
+      redirect: 'follow',
+      headers: {Range: 'bytes=0-0'},
+    } as RequestInit,
+    4000,
+  );
+  return probe?.url || url;
 }
