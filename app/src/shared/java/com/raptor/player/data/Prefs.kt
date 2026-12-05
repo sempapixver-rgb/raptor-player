@@ -154,6 +154,15 @@ class Prefs(context: Context) {
         sp.edit().putInt("terms_version", version).apply()
     }
 
+    // --------------------------------------------------------------- player
+
+    /** Enquadramento da imagem no player (0 = Normal, o padrao). */
+    fun screenFitMode(): Int = sp.getInt("player_screen_fit", 0)
+
+    fun saveScreenFitMode(mode: Int) {
+        sp.edit().putInt("player_screen_fit", mode).apply()
+    }
+
     // ------------------------------------------------------------- interno
 
     private fun readEntries(key: String): List<MediaEntry> {

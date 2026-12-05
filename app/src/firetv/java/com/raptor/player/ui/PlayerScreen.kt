@@ -95,6 +95,21 @@ import kotlinx.coroutines.launch
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
+/**
+ * Enquadramento da imagem. O padrao e NORMAL (imagem inteira, sem cortar).
+ * O cliente pode trocar no proprio player e a escolha fica salva.
+ */
+private enum class ScreenFit(val mode: Int, val label: String) {
+    NORMAL(AspectRatioFrameLayout.RESIZE_MODE_FIT, "Normal"),
+    ZOOM(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, "Zoom"),
+    ESTICAR(AspectRatioFrameLayout.RESIZE_MODE_FILL, "Esticar");
+
+    companion object {
+        fun fromMode(mode: Int): ScreenFit =
+            values().firstOrNull { it.mode == mode } ?: NORMAL
+    }
+}
+
 /** Epis├│dios de s├®rie: ponto em que a abertura termina. */
 private const val SKIP_OPENING_MS = 40_000L
 
@@ -150,7 +165,11 @@ fun PlayerScreen(
     }
     val current = items.getOrNull(index) ?: PlayItem(url, title)
 
-    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var screenFit by remember { mutableStateOf(ScreenFit.fromMode(prefs.screenFitMode())) }
+    var showFit by remember { mutableStateOf(false) }
+    // Referencia direta do PlayerView: aplica o enquadramento na hora, mesmo
+    // com o video tocando (o Compose pode reaproveitar o AndroidView).
+    val playerViewRef = remember { arrayOfNulls<PlayerView>(1) }
     var speed by remember { mutableFloatStateOf(1f) }
     var controlsVisible by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(true) }
@@ -192,8 +211,8 @@ fun PlayerScreen(
                 showCast = false
                 controlsVisible = true
             }
-            showSpeed || showAudio || showSubs -> {
-                showSpeed = false; showAudio = false; showSubs = false
+            showSpeed || showAudio || showSubs || showFit -> {
+                showSpeed = false; showAudio = false; showSubs = false; showFit = false
             }
             else -> onClose()
         }
@@ -685,12 +704,13 @@ fun PlayerScreen(
         }
     }
 
-    fun cycleResize() {
-        resizeMode = when (resizeMode) {
-            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-            AspectRatioFrameLayout.RESIZE_MODE_FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-        }
+    fun chooseFit(fit: ScreenFit) {
+        screenFit = fit
+        prefs.saveScreenFitMode(fit.mode)
+        // Aplica imediatamente, sem depender do proximo frame do Compose.
+        playerViewRef[0]?.resizeMode = fit.mode
+        showFit = false
+        controlsVisible = true
     }
 
     fun enterPip() {
@@ -900,12 +920,18 @@ fun PlayerScreen(
                     useController = false
                     setShowNextButton(false)
                     setShowPreviousButton(false)
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    resizeMode = screenFit.mode
+                    playerViewRef[0] = this
                 }
             },
-            update = { view -> view.resizeMode = resizeMode },
+            update = { view -> view.resizeMode = screenFit.mode },
             modifier = Modifier.fillMaxSize()
         )
+        // Reaplica quando o cliente troca a opcao: funciona com o video
+        // tocando, pausado ou durante a troca de episodio.
+        LaunchedEffect(screenFit) {
+            playerViewRef[0]?.resizeMode = screenFit.mode
+        }
 
         // Toque/clique em qualquer lugar mostra ou esconde os controles.
         // pointerInput (em vez de clickable) evita que a camada inteira entre
@@ -965,16 +991,39 @@ fun PlayerScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = { cycleResize() }) {
-                        Text(
-                            text = when (resizeMode) {
-                                AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Preencher"
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Zoom"
-                                else -> "Ajustar"
-                            },
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 13.sp
-                        )
+                    Box {
+                        TextButton(onClick = { showFit = true }) {
+                            Text(
+                                text = "Tela: ${screenFit.label}",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 13.sp
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showFit,
+                            onDismissRequest = { showFit = false }
+                        ) {
+                            ScreenFit.values().forEach { option ->
+                                val active = option == screenFit
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = if (active) {
+                                                "${option.label}  \u2713"
+                                            } else {
+                                                option.label
+                                            },
+                                            fontWeight = if (active) {
+                                                FontWeight.Bold
+                                            } else {
+                                                FontWeight.Normal
+                                            }
+                                        )
+                                    },
+                                    onClick = { chooseFit(option) }
+                                )
+                            }
+                        }
                     }
                     Box {
                         TextButton(onClick = { showSpeed = true }) {
