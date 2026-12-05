@@ -612,9 +612,10 @@ fun PlayerScreen(
         }
     }
 
-    // Esconde os controles sozinhos (s├│ enquanto o v├¡deo est├í rodando).
-    LaunchedEffect(controlsVisible, isPlaying) {
-        if (controlsVisible && isPlaying) {
+    // Esconde os controles sozinhos (s├│ enquanto o v├¡deo est├í rodando e
+    // nenhum menu esta aberto: senao a lista de opcoes sumia no meio do uso).
+    LaunchedEffect(controlsVisible, isPlaying, showSpeed, showAudio, showSubs, showFit) {
+        if (controlsVisible && isPlaying && !showSpeed && !showAudio && !showSubs && !showFit) {
             delay(4500)
             controlsVisible = false
         }
