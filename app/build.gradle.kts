@@ -5,7 +5,8 @@ plugins {
 
 android {
     namespace = "com.raptor.player"
-    compileSdk = 35
+    // API 36: exigencia da Amazon para atualizacoes na loja (Fire OS 16).
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.raptor.player"
@@ -59,8 +60,10 @@ android {
             dimension = "store"
             applicationId = "com.raptor.player.store"
             minSdk = 21
-            versionCode = 24
-            versionName = "1.3.5"
+            // A Amazon exige targetSdk 36 (Fire OS 16) para novas atualizacoes.
+            targetSdk = 36
+            versionCode = 25
+            versionName = "1.3.6"
             versionNameSuffix = "-store"
             buildConfigField("boolean", "IS_STORE", "true")
         }
