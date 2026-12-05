@@ -27,12 +27,30 @@ type Props = {
   allowSeek: boolean;
   onClose: () => void;
   onSelect: PlayHandler;
+  backRef: React.MutableRefObject<(() => boolean) | null>;
 };
 
 type Status = 'loading' | 'playing' | 'paused' | 'ended' | 'error';
 
-/** Enquadramento automatico (fit), o mesmo do app Android que funciona. */
-const SCALE_MODE = 'fit';
+/**
+ * Enquadramento da imagem, igual ao menu "Tela" do app Fire OS:
+ * Normal mantem a proporcao, Zoom preenche cortando as bordas e Esticar
+ * ocupa a tela inteira. O padrao e Normal.
+ */
+type ScreenFit = 'normal' | 'zoom' | 'stretch';
+const FIT_KEY = 'player.screen.fit';
+const FIT_OPTIONS: Array<{
+  id: ScreenFit;
+  label: string;
+  mode: 'fit' | 'fill' | 'strech';
+}> = [
+  {id: 'normal', label: 'Normal', mode: 'fit'},
+  {id: 'zoom', label: 'Zoom', mode: 'fill'},
+  {id: 'stretch', label: 'Esticar', mode: 'strech'},
+];
+const isScreenFit = (value: unknown): value is ScreenFit =>
+  value === 'normal' || value === 'zoom' || value === 'stretch';
+
 const MAX_RETRIES = 3;
 const MAX_AUTOPLAY_TRIES = 8;
 
@@ -45,6 +63,7 @@ export function PlayerScreen({
   allowSeek,
   onClose,
   onSelect,
+  backRef,
 }: Props) {
   const [surface, setSurface] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('loading');
@@ -56,6 +75,7 @@ export function PlayerScreen({
   const [overlay, setOverlay] = useState(true);
   const [dlnaOpen, setDlnaOpen] = useState(false);
   const [seekHint, setSeekHint] = useState('');
+  const [screenFit, setScreenFit] = useState<ScreenFit>('normal');
 
   const player = useRef<VideoPlayer | null>(null);
   const attemptRef = useRef(0);
@@ -98,6 +118,36 @@ export function PlayerScreen({
   const appState = useKeplerAppStateManager();
   const appStateRef = useRef(appState);
   appStateRef.current = appState;
+
+  // Preferencia de tela salva: continua valendo no proximo video e ao reabrir.
+  useEffect(() => {
+    let alive = true;
+    void readJSON<ScreenFit>(FIT_KEY, 'normal')
+      .then(value => {
+        if (alive && isScreenFit(value)) {
+          setScreenFit(value);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // O botao Voltar fecha o menu da TV antes de sair do video. O App chama
+  // este ref primeiro, igual ao backRef da tela de secoes.
+  useEffect(() => {
+    backRef.current = () => {
+      if (dlnaOpen) {
+        setDlnaOpen(false);
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      backRef.current = null;
+    };
+  }, [backRef, dlnaOpen]);
 
   const baseUrl = useMemo(() => playUrl(source, entry), [source, entry]);
   // canais nunca recebem seek; isso tambem define o watchdog de ao vivo.
@@ -402,12 +452,30 @@ export function PlayerScreen({
 
   /** Controles some sozinhos enquanto o video esta rolando. */
   useEffect(() => {
-    if (!overlay || status !== 'playing') {
+    // Nao esconde enquanto um menu do player esta aberto.
+    if (!overlay || status !== 'playing' || dlnaOpen) {
       return;
     }
     const timer = setTimeout(() => setOverlay(false), 4500);
     return () => clearTimeout(timer);
-  }, [overlay, status]);
+  }, [dlnaOpen, overlay, status]);
+
+  const fitOption =
+    FIT_OPTIONS.find(option => option.id === screenFit) || FIT_OPTIONS[0];
+
+  /** Alterna Normal -> Zoom -> Esticar, como o menu Tela do Fire OS. */
+  const chooseFit = useCallback(() => {
+    const index = FIT_OPTIONS.findIndex(option => option.id === screenFit);
+    const next = FIT_OPTIONS[(index + 1) % FIT_OPTIONS.length];
+    setScreenFit(next.id);
+    void writeJSON(FIT_KEY, next.id).catch(() => undefined);
+    setSeekHint('Tela: ' + next.label);
+    if (seekHintTimer.current) {
+      clearTimeout(seekHintTimer.current);
+    }
+    seekHintTimer.current = setTimeout(() => setSeekHint(''), 1400);
+    showOverlay();
+  }, [screenFit, showOverlay]);
 
   useEffect(() => {
     return () => {
@@ -548,7 +616,7 @@ export function PlayerScreen({
     <View style={styles.root}>
       <KeplerVideoSurfaceView
         style={StyleSheet.absoluteFill}
-        scalingmode={SCALE_MODE}
+        scalingmode={fitOption.mode}
         onSurfaceViewCreated={setSurface}
       />
 
@@ -636,6 +704,10 @@ export function PlayerScreen({
 
             <View style={styles.playerControls}>
               <Button label="Voltar" onPress={onClose} />
+              <Button
+                label={'Tela: ' + fitOption.label}
+                onPress={chooseFit}
+              />
               {allowSeek ? (
                 <>
                   <Button label="-10s" onPress={() => seek(-10)} />

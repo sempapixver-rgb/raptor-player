@@ -39,6 +39,7 @@ export function App() {
   const [code, setCode] = useState('');
   const [player, setPlayer] = useState<PlayerState | null>(null);
   const sectionBack = useRef<(() => boolean) | null>(null);
+  const playerBack = useRef<(() => boolean) | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -119,6 +120,10 @@ export function App() {
   useEffect(() => {
     const subscription = back.addEventListener('hardwareBackPress', () => {
       if (player) {
+        // Primeiro fecha um menu aberto no player; so depois sai do video.
+        if (playerBack.current && playerBack.current()) {
+          return true;
+        }
         closePlayer();
         return true;
       }
@@ -202,6 +207,7 @@ export function App() {
             allowSeek={player.allowSeek}
             onClose={closePlayer}
             onSelect={play}
+            backRef={playerBack}
           />
         </View>
       ) : null}
