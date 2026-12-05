@@ -59,8 +59,8 @@ android {
             dimension = "store"
             applicationId = "com.raptor.player.store"
             minSdk = 21
-            versionCode = 23
-            versionName = "1.3.4"
+            versionCode = 24
+            versionName = "1.3.5"
             versionNameSuffix = "-store"
             buildConfigField("boolean", "IS_STORE", "true")
         }
