@@ -75,8 +75,9 @@ jobs:
 
           assinar "$(find app/build/outputs/apk/mobile/release -name '*-unsigned.apk' | head -n 1)" Raptor-release.apk
           assinar "$(find app/build/outputs/apk/firetv/release -name '*-unsigned.apk' | head -n 1)" Raptor-FireTV.apk
+          assinar "$(find app/build/outputs/apk/sony/release -name '*-unsigned.apk' | head -n 1)" Raptor-SonyTV.apk
 
-          ls -lh Raptor-release.apk Raptor-FireTV.apk
+          ls -lh Raptor-release.apk Raptor-FireTV.apk Raptor-SonyTV.apk
 
           # Nomes antigos: mantem os links ja enviados funcionando.
           cp Raptor-release.apk Reptor-release.apk
@@ -102,21 +103,30 @@ jobs:
           path: Raptor-FireTV.apk
           if-no-files-found: ignore
 
+      - name: Salvar APK Sony (Android TV)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Raptor-SonyTV
+          path: Raptor-SonyTV.apk
+          if-no-files-found: ignore
+
       - name: Publicar link direto para o Downloader
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
-          name: Raptor Player (APK celular e Fire TV)
+          name: Raptor Player (APK celular, Fire TV e Sony)
           body: |
             Build automatico do commit ${{ github.sha }}.
 
             - **Raptor-release.apk** — celular e TV Box (Android 6+)
             - **Raptor-FireTV.apk** — Fire TV / Fire Stick antigos (Fire OS 5 / Android 5.1+)
+            - **Raptor-SonyTV.apk** — TV Sony Bravia / Android TV / Google TV (interface de TV com controle remoto)
 
             Nome novo e pacote novo (com.raptor.player). Desinstale a versao antiga antes de instalar.
           files: |
             Raptor-release.apk
             Raptor-FireTV.apk
+            Raptor-SonyTV.apk
             Reptor-release.apk
             Reptor-FireTV.apk
           fail_on_unmatched_files: true

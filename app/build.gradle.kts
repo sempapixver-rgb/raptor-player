@@ -56,6 +56,16 @@ android {
             versionNameSuffix = "-firetv"
             buildConfigField("boolean", "IS_STORE", "false")
         }
+        // Sony Bravia (Android TV / Google TV): mesma interface de TV do Fire TV,
+        // com pacote proprio para poder ser instalado sem conflitar com o app
+        // de celular (com.raptor.player) ou com o do Fire TV.
+        create("sony") {
+            dimension = "store"
+            applicationId = "com.raptor.player.sony"
+            minSdk = 21
+            versionNameSuffix = "-sony"
+            buildConfigField("boolean", "IS_STORE", "false")
+        }
         create("store") {
             dimension = "store"
             applicationId = "com.raptor.player.store"
@@ -82,6 +92,11 @@ android {
             java.setSrcDirs(listOf("src/mobile/java", "src/shared/java"))
         }
         getByName("firetv") {
+            java.setSrcDirs(listOf("src/firetv/java", "src/shared/java"))
+        }
+        // A TV Sony usa exatamente a mesma interface do Fire TV (foco/D-pad,
+        // botao "Tela", zoom), sem duplicar codigo.
+        getByName("sony") {
             java.setSrcDirs(listOf("src/firetv/java", "src/shared/java"))
         }
         getByName("store") {
@@ -140,20 +155,25 @@ dependencies {
 
     add("mobileImplementation", "androidx.media3:media3-exoplayer:1.3.1")
     add("firetvImplementation", "androidx.media3:media3-exoplayer:1.3.1")
+    add("sonyImplementation", "androidx.media3:media3-exoplayer:1.3.1")
     add("mobileImplementation", "androidx.media3:media3-ui:1.3.1")
     add("firetvImplementation", "androidx.media3:media3-ui:1.3.1")
+    add("sonyImplementation", "androidx.media3:media3-ui:1.3.1")
 
     // HLS fica sÃ³ nas versÃµes completas. A ediÃ§Ã£o de loja toca apenas os
     // vÃ­deos MP4 de demonstraÃ§Ã£o e nÃ£o precisa do analisador #EXTM3U.
     add("mobileImplementation", "androidx.media3:media3-exoplayer-hls:1.3.1")
     add("firetvImplementation", "androidx.media3:media3-exoplayer-hls:1.3.1")
+    add("sonyImplementation", "androidx.media3:media3-exoplayer-hls:1.3.1")
 
     // Com os fontes completos fora do dex da loja, estas bibliotecas tambÃ©m
     // ficam sÃ³ nas versÃµes completas.
     add("mobileImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
     add("firetvImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
+    add("sonyImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
     add("mobileImplementation", "io.coil-kt:coil-compose:2.6.0")
     add("firetvImplementation", "io.coil-kt:coil-compose:2.6.0")
+    add("sonyImplementation", "io.coil-kt:coil-compose:2.6.0")
     implementation("com.google.zxing:core:3.5.3")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
