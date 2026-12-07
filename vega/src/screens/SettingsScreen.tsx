@@ -145,8 +145,16 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  rowLabel: {color: colors.textSoft, fontSize: f(20)},
-  rowValue: {color: colors.text, fontSize: f(20), fontWeight: '600'},
+  rowLabel: {color: colors.textSoft, fontSize: f(20), marginRight: s(24)},
+  // O valor pode ser o nome da conta/painel do cliente (longo). Encolhe e
+  // quebra dentro do cartao em vez de passar da borda direita.
+  rowValue: {
+    color: colors.text,
+    fontSize: f(20),
+    fontWeight: '600',
+    flexShrink: 1,
+    textAlign: 'right',
+  },
   actions: {flexDirection: 'row', marginTop: space.lg},
   action: {
     flex: 1,

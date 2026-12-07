@@ -101,6 +101,7 @@ export function Button({
         kind === 'primary' ? styles.buttonPrimaryFocused : styles.buttonFocused
       }>
       <Text
+        numberOfLines={1}
         style={[
           styles.buttonLabel,
           kind === 'primary' ? styles.buttonLabelPrimary : null,
@@ -177,8 +178,14 @@ export function Header({
         )}
         {title ? (
           <View style={styles.headerTitles}>
-            <Text style={styles.headerTitle}>{title}</Text>
-            {subtitle ? <Text style={styles.headerSub}>{subtitle}</Text> : null}
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {title}
+            </Text>
+            {subtitle ? (
+              <Text style={styles.headerSub} numberOfLines={1}>
+                {subtitle}
+              </Text>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -305,13 +312,20 @@ export const styles = StyleSheet.create({
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    // Cede espaco para os botoes da direita em vez de empurrar o titulo
+    // para fora da tela (nome de pasta/conta pode ser longo).
+    flexShrink: 1,
+    minWidth: 0,
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
   },
   headerTitles: {
     marginLeft: s(26),
+    flexShrink: 1,
+    minWidth: 0,
   },
   headerTitle: {
     color: colors.text,
@@ -396,6 +410,8 @@ export const styles = StyleSheet.create({
     color: colors.text,
     fontSize: f(17),
     fontWeight: '700',
+    // Rotulo longo encolhe dentro do botao em vez de estourar a linha.
+    flexShrink: 1,
   },
   buttonLabelPrimary: {
     color: '#00210F',

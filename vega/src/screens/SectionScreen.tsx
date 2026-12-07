@@ -364,7 +364,9 @@ export function SectionScreen({source, kind, onExit, onPlay, backRef}: Props) {
         </Focusable>
         <Text style={styles.brandLogo}>RAPTOR</Text>
         <View style={styles.titles}>
-          <Text style={styles.tabTitle}>{TITLES[kind]}</Text>
+          <Text style={styles.tabTitle} numberOfLines={1}>
+            {TITLES[kind]}
+          </Text>
           <Text style={styles.tabSub} numberOfLines={1}>
             {source.label || 'Conta ativa'}
           </Text>
@@ -777,7 +779,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: s(60),
   },
-  detailTitle: {color: colors.text, fontSize: f(46), fontWeight: '700', marginLeft: s(24)},
+  detailTitle: {color: colors.text, fontSize: f(46), fontWeight: '700', marginLeft: s(24), flex: 1},
   epContent: {paddingHorizontal: s(60), paddingBottom: s(40)},
   episode: {
     flexDirection: 'row',

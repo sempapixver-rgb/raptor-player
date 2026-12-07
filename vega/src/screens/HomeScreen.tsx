@@ -44,8 +44,12 @@ export function HomeScreen({source, deviceCode, onOpen, onSettings}: Props) {
             style={styles.card}
             focusedStyle={styles.cardFocused}>
             <Text style={styles.cardNum}>{card.num}</Text>
-            <Text style={styles.cardLabel}>{card.label}</Text>
-            <Text style={styles.cardSub}>{card.sub}</Text>
+            <Text style={styles.cardLabel} numberOfLines={1}>
+              {card.label}
+            </Text>
+            <Text style={styles.cardSub} numberOfLines={2}>
+              {card.sub}
+            </Text>
           </Focusable>
         ))}
 
@@ -55,16 +59,20 @@ export function HomeScreen({source, deviceCode, onOpen, onSettings}: Props) {
           style={styles.card}
           focusedStyle={styles.cardFocused}>
           <Text style={styles.cardNum}>04</Text>
-          <Text style={styles.cardLabel}>Ajustes</Text>
-          <Text style={styles.cardSub}>Conta, ativacao e sobre</Text>
+          <Text style={styles.cardLabel} numberOfLines={1}>
+            Ajustes
+          </Text>
+          <Text style={styles.cardSub} numberOfLines={2}>
+            Conta, ativacao e sobre
+          </Text>
         </Focusable>
       </View>
 
       <View style={styles.foot}>
-        <Text style={styles.footText}>
+        <Text style={styles.footText} numberOfLines={1}>
           OK abre a aba {'·'} Volta fecha o app
         </Text>
-        <Text style={styles.footCode}>
+        <Text style={styles.footCode} numberOfLines={1}>
           {isDemo ? 'Modo demonstracao' : deviceCode}
         </Text>
       </View>
@@ -144,10 +152,13 @@ const styles = StyleSheet.create({
   footText: {
     color: colors.textDim,
     fontSize: f(20),
+    flexShrink: 1,
+    marginRight: s(24),
   },
   footCode: {
     color: colors.textDim,
     fontSize: f(18),
     letterSpacing: s(2),
+    flexShrink: 0,
   },
 });

@@ -62,7 +62,9 @@ export function TermsScreen({onAccept}: {onAccept: () => void}) {
             <View style={[styles.boxCheck, accepted ? styles.boxOn : null]}>
               {accepted ? <Text style={styles.boxMark}>✓</Text> : null}
             </View>
-            <Text style={styles.checkLabel}>Li e aceito os termos de uso</Text>
+            <Text style={styles.checkLabel} numberOfLines={1}>
+              Li e aceito os termos de uso
+            </Text>
           </Focusable>
 
           <Button
@@ -138,6 +140,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
     paddingVertical: space.xs,
     borderRadius: radius.sm,
+    flexShrink: 1,
+    marginRight: space.md,
   },
   checkFocused: {backgroundColor: colors.panelSoft},
   boxCheck: {
@@ -151,6 +155,6 @@ const styles = StyleSheet.create({
   },
   boxOn: {backgroundColor: colors.accent, borderColor: colors.accent},
   boxMark: {color: colors.bg, fontSize: f(15), fontWeight: '900'},
-  checkLabel: {color: colors.text, fontSize: f(17), marginLeft: space.sm},
+  checkLabel: {color: colors.text, fontSize: f(17), marginLeft: space.sm, flexShrink: 1},
   disabled: {opacity: 0.4},
 });

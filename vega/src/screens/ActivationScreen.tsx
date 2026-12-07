@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
     marginRight: s(9),
   },
-  statusText: {color: colors.textSoft, fontSize: f(17)},
+  statusText: {color: colors.textSoft, fontSize: f(17), flexShrink: 1},
   footer: {
     color: colors.textDim,
     fontSize: f(15),
