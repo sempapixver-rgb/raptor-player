@@ -1,5 +1,17 @@
-import {fetchTimed} from './media';
+import {REQUEST_HEADERS, fetchTimed, lastFetchError} from './media';
 import type {Category, Entry, Kind, SourceConfig} from '../types';
+
+/** Motivo curto para o cliente entender o que falhou. */
+function networkReason(): string {
+  const reason = lastFetchError();
+  if (!reason) {
+    return 'sem resposta do servidor';
+  }
+  if (/abort|timeout/i.test(reason)) {
+    return 'tempo esgotado';
+  }
+  return reason;
+}
 
 /** Aceita host puro, URL com barra no fim ou com /player_api.php. */
 export function normalizeBase(raw: string): string {
@@ -56,10 +68,14 @@ function apiUrl(source: SourceConfig, params: Record<string, string>): string {
  * fica memorizada e e usada nas proximas chamadas.
  */
 async function getJSON<T>(url: string, source: SourceConfig): Promise<T> {
-  let response = await fetchTimed(url, undefined, 30000);
+  let response = await fetchTimed(url, {headers: REQUEST_HEADERS}, 30000);
   if (!response || !response.ok) {
     if (/^https:/i.test(url)) {
-      const fallback = await fetchTimed(toHttp(url), undefined, 30000);
+      const fallback = await fetchTimed(
+        toHttp(url),
+        {headers: REQUEST_HEADERS},
+        30000,
+      );
       if (fallback && fallback.ok) {
         response = fallback;
         const base = normalizeBase(source.baseUrl || '');
@@ -70,7 +86,9 @@ async function getJSON<T>(url: string, source: SourceConfig): Promise<T> {
     }
   }
   if (!response || !response.ok) {
-    throw new Error(response ? 'HTTP ' + response.status : 'Sem resposta');
+    throw new Error(
+      response ? 'HTTP ' + response.status : 'Rede: ' + networkReason(),
+    );
   }
   try {
     return (await response.json()) as T;

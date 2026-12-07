@@ -23,6 +23,7 @@ import {
   toggleFavorite,
 } from '../core/favorites';
 import {
+  firstNonEmptyCategory,
   loadAll,
   loadCategories,
   loadFolder,
@@ -111,8 +112,19 @@ export function SectionScreen({source, kind, onExit, onPlay, backRef}: Props) {
         const saved = await readJSON<string>(key, '');
         // A pasta salva pode ter desaparecido do servidor: valida sempre.
         const savedCat = cats.some(cat => cat.id === saved) ? saved : '';
-        const initial =
+        let initial =
           kind === 'LIVE' ? savedCat : savedCat || cats[0]?.id || '';
+        // Primeira visita: abre a primeira pasta COM conteudo, como o Fire OS.
+        // Sem isso, uma pasta vazia no topo da lista parecia "aba nao carrega".
+        if (!savedCat && initial && kind !== 'LIVE' && source.mode === 'XTREAM') {
+          const filled = await firstNonEmptyCategory(source, kind, cats, initial);
+          if (filled) {
+            initial = filled;
+          }
+          if (!alive) {
+            return;
+          }
+        }
         if (alive) {
           setCategories(cats);
           setActiveCat(initial);
@@ -363,6 +375,7 @@ export function SectionScreen({source, kind, onExit, onPlay, backRef}: Props) {
             onChangeText={setQuery}
             placeholder="Buscar por nome"
             placeholderTextColor={colors.textDim}
+            allowFontScaling={false}
             autoCorrect={false}
             style={styles.search}
           />
@@ -418,7 +431,17 @@ export function SectionScreen({source, kind, onExit, onPlay, backRef}: Props) {
           {loading ? (
             <Loading label={'Carregando ' + TITLES[kind].toLowerCase() + '...'} />
           ) : error ? (
-            <Empty title="Falha ao carregar" detail={error} />
+            <Empty
+              title="Falha ao carregar"
+              detail={error}
+              action={
+                <Button
+                  kind="primary"
+                  label="⟳ Tentar de novo"
+                  onPress={() => setRefresh(value => value + 1)}
+                />
+              }
+            />
           ) : kind === 'LIVE' ? (
             <FlatList
               data={visible}
@@ -467,7 +490,13 @@ export function SectionScreen({source, kind, onExit, onPlay, backRef}: Props) {
               ListEmptyComponent={
                 <Empty
                   title="Nada por aqui"
-                  detail={query ? 'Nenhum item encontrado.' : 'Esta pasta esta vazia.'}
+                  detail={
+                    query
+                      ? 'Nenhum item encontrado.'
+                      : !categories.length
+                        ? 'Nenhuma pasta disponivel nesta aba. Use Atualizar.'
+                        : 'Esta pasta esta vazia.'
+                  }
                 />
               }
               renderItem={({item, index}) => (

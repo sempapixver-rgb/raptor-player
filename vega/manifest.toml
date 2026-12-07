@@ -2,7 +2,7 @@ schema-version = 1
 
 [package]
 title = "Raptor Player"
-version = "1.0.3"
+version = "1.0.4"
 id = "com.raptor.player.store"
 icon = "@image/icon_512x512.png"
 
@@ -62,8 +62,18 @@ id = "com.amazon.inputd.service"
 [[wants.service]]
 id = "com.amazon.network.service"
 
+# Permissao de internet para fetch/sockets do app (o net-info sozinho e do
+# modulo de informacoes de rede e nao libera conexoes).
+[[needs.privilege]]
+id = "com.amazon.privilege.network.internet"
+
 [[needs.privilege]]
 id = "com.amazon.network.privilege.net-info"
+
+# Servidores Xtream/M3U antigos respondem em http claro. Sem esta politica o
+# runtime Vega bloqueia a conexao e Filmes/Canais/Series ficam vazios.
+[network-traffic-policy.cleartext]
+allowed-domains = ["*"]
 
 [[extras]]
 key = "interface.provider"

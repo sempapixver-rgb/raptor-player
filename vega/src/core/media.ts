@@ -13,6 +13,20 @@ export function freshUrl(url: string): string {
 }
 
 /**
+ * Identificador do cliente. O Fire OS manda exatamente este User-Agent em
+ * todas as chamadas de catalogo (OkHttp) e alguns paineis Xtream diferenciam
+ * o fetch padrao do React Native.
+ */
+export const REQUEST_HEADERS = {'User-Agent': 'Raptor/1.2 (Android)'};
+
+/** Ultimo motivo de falha de rede, para a tela mostrar a causa real. */
+let lastNetworkError = '';
+
+export function lastFetchError(): string {
+  return lastNetworkError;
+}
+
+/**
  * Busca com tempo limite real: aborta a requisicao e limpa o timer.
  * `Promise.race` so com setTimeout deixava fetch e timers pendurados.
  */
@@ -24,11 +38,15 @@ export async function fetchTimed(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, {
+    const response = await fetch(url, {
       ...(init || {}),
       signal: controller.signal,
     } as RequestInit);
-  } catch {
+    lastNetworkError = '';
+    return response;
+  } catch (error) {
+    lastNetworkError =
+      error instanceof Error ? error.message : String(error || 'erro de rede');
     return null;
   } finally {
     clearTimeout(timer);
@@ -43,14 +61,18 @@ export async function fetchWithFallback(
   url: string,
   timeoutMs = 30000,
 ): Promise<Response | null> {
-  const primary = await fetchTimed(url, undefined, timeoutMs);
+  const primary = await fetchTimed(
+    url,
+    {headers: REQUEST_HEADERS},
+    timeoutMs,
+  );
   if (primary && primary.ok) {
     return primary;
   }
   if (/^https:\/\//i.test(url)) {
     const fallback = await fetchTimed(
       url.replace(/^https:\/\//i, 'http://'),
-      undefined,
+      {headers: REQUEST_HEADERS},
       timeoutMs,
     );
     if (fallback && fallback.ok) {

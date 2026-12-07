@@ -199,14 +199,17 @@ export function Loading({label}: {label?: string}) {
 export function Empty({
   title,
   detail,
+  action,
 }: {
   title: string;
   detail?: string;
+  action?: React.ReactNode;
 }) {
   return (
     <View style={styles.center}>
       <Text style={styles.emptyTitle}>{title}</Text>
       {detail ? <Text style={styles.centerText}>{detail}</Text> : null}
+      {action ? <View style={styles.emptyAction}>{action}</View> : null}
     </View>
   );
 }
@@ -285,6 +288,9 @@ export const styles = StyleSheet.create({
     fontSize: f(32),
     fontWeight: '700',
     textAlign: 'center',
+  },
+  emptyAction: {
+    marginTop: space.lg,
   },
   header: {
     height: s(100),

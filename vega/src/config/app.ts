@@ -1,10 +1,10 @@
 /** Versao exibida em Ajustes e usada no pacote de envio. */
-export const APP_VERSION = '1.0.3';
+export const APP_VERSION = '1.0.4';
 
 /** Marcador de build (AAAAmmdd.NN). Vira build_number no pacote Vega. */
-export const BUILD_NUMBER = '20261204.02';
+export const BUILD_NUMBER = '20261207.01';
 
-export const BUILD_DATE = '2026-12-04';
+export const BUILD_DATE = '2026-12-07';
 
 /** Site oficial: ativacao por codigo e area do cliente. */
 export const SITE_BASE = 'https://raptor-player.netlify.app';

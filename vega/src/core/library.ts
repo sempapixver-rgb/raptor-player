@@ -35,7 +35,7 @@ async function allOf(source: SourceConfig, kind: Kind): Promise<Entry[]> {
   if (source.mode === 'M3U') {
     return (await loadPlaylist(source.m3uUrl || '')).items[kind];
   }
-  return allItems(source, kind).catch(() => [] as Entry[]);
+  return allItems(source, kind);
 }
 
 export async function loadCategories(
@@ -48,7 +48,9 @@ export async function loadCategories(
   if (source.mode === 'M3U') {
     return (await loadPlaylist(source.m3uUrl || '')).categories[kind];
   }
-  const cats = await fetchCategories(source, kind).catch(() => [] as Category[]);
+  // Erro precisa chegar a tela: antes o catch devolvia lista vazia e a aba
+  // Filmes/Series ficava eternamente em "Esta pasta esta vazia".
+  const cats = await fetchCategories(source, kind);
   if (cats.length) {
     return cats;
   }
@@ -95,6 +97,40 @@ export async function loadAll(
     category:
       (item.categoryId && nameById[item.categoryId]) || item.category || 'Outros',
   }));
+}
+
+/**
+ * Primeira pasta com conteudo, igual ao Fire OS
+ * (`ContentStore.firstNonEmptyCategory`). Alguns paineis devolvem dezenas de
+ * pastas vazias no comeco (as vezes pastas de outra aba dentro de Filmes) e a
+ * primeira pasta abria vazia, parecendo que a aba nao carregou. Testa as
+ * primeiras pastas, em ordem, e devolve a primeira que tiver itens.
+ */
+export async function firstNonEmptyCategory(
+  source: SourceConfig,
+  kind: Kind,
+  cats: Category[],
+  startId: string,
+  maxTries = 6,
+): Promise<string | null> {
+  if (!cats.length) {
+    return null;
+  }
+  const found = cats.findIndex(cat => cat.id === startId);
+  const start = found < 0 ? 0 : found;
+  const tries = Math.min(maxTries, cats.length);
+  for (let i = 0; i < tries; i++) {
+    const cat = cats[(start + i) % cats.length];
+    try {
+      const list = await fetchItems(source, kind, cat.id);
+      if (list.length) {
+        return cat.id;
+      }
+    } catch {
+      // Pasta com erro: tenta a proxima, como o Fire OS.
+    }
+  }
+  return null;
 }
 
 /** Compatibilidade com o carregador antigo. */

@@ -6,7 +6,7 @@ um **tocador de vídeo** com ativação por código, sem conteúdo embutido.
 
 - Pacote: `com.raptor.player.store`
 - Componente: `com.raptor.player.store.main`
-- Versão: `1.0.3` (build `2026120401`)
+- Versão: `1.0.4` (build `2026120701`)
 - Vega OS: mínimo e alvo `1.2`
 - Arquitetura: `armv7` (Fire TV Stick 4K Select)
 
@@ -94,7 +94,7 @@ Upload de binário**. A ficha da loja e o checklist estão em
   continuam onde estavam.
 - Séries abrem a lista de episódios; só episódios avançam sozinhos no fim.
 - Filmes e séries retomam de onde pararam; ao terminar, a posição é limpa.
-- **Ajustar** alterna o enquadramento (Ajustar/Preencher/Esticar).
+- **Tela** alterna o enquadramento (Normal/Zoom/Esticar).
 - **Velocidade** (0,5x a 2x), **Áudio** (faixas) e **Legendas** no rodapé,
   como no Fire OS; velocidade fica salva no aparelho.
 - Seek manual (−10s, +10s e “Pular abertura”) apenas em filmes e séries.

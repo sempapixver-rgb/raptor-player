@@ -19,8 +19,12 @@ export const scale = Math.max(0.3, Math.min(2, ratio));
 /** Converte medida do desenho (1920x1080) para a TV atual. */
 export const s = (px: number): number => Math.round(px * scale);
 
-/** Fonte proporcional: sem piso que estoure os paineis. */
-export const f = (px: number): number => Math.max(9, Math.round(px * scale));
+/**
+ * Fonte proporcional, exatamente na mesma razao do desenho. O piso antigo de
+ * 9dp inflava as fontes pequenas (11 a 17 do desenho) em ate 64% e era o que
+ * fazia rotulos e legendas passarem das bordas dos paineis.
+ */
+export const f = (px: number): number => Math.max(1, Math.round(px * scale));
 
 /** Paleta unica: identidade visual do app LG, portada para a Vega. */
 export const colors = {
