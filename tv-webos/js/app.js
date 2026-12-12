@@ -1,6 +1,6 @@
 /* Raptor Player — webOS. Controlador principal. */
 
-var APP_VERSION = '1.2.2';
+var APP_VERSION = '1.2.6';
 
 /* Itens por página: evita milhares de elementos na memória da TV. */
 var PAGE_SIZE = 60;
@@ -2347,6 +2347,10 @@ var Player = {
   playPendingTimer: null,
   autoRetries: 0,
   attempt: 0,
+  lastProgress: -1,
+  lastFrames: -1,
+  framesSeen: false,
+  liveTicks: 0,
 
   resumeKey: null,
   resumePending: 0,
@@ -2426,7 +2430,9 @@ var Player = {
     this.video.addEventListener('playing', function () {
       self.started = true;
       self.hideLoading();
-      self.clearWatchdog();
+      // Não apaga o vigilante do ao vivo: imagem pode congelar com o
+      // relógio ainda andando.
+      self.clearLoadWatchdog();
       self.scheduleHide();
     }, false);
     this.video.addEventListener('waiting', function () {
@@ -2444,6 +2450,11 @@ var Player = {
       if (!self.isLive && self.resumePending > 5000) self.applyResume();
     }, false);
     this.video.addEventListener('ended', function () {
+      // Mesmo padrão do base.apk: transmissão que termina volta com a URL exata.
+      if (self.isLive && self.wantPlay) {
+        self.reconnect(false, true);
+        return;
+      }
       // Série emenda o próximo episódio; se não houver, só mostra os controles.
       if (App.onPlaybackEnded && App.onPlaybackEnded()) return;
       self.showOverlay();
@@ -2471,13 +2482,17 @@ var Player = {
     badge.className = 'player-badge' + (isLive ? '' : ' vod');
     toggle($('progress'), !isLive);
 
+    // Canais ao vivo usam hls.js desde a abertura: o HLS nativo da LG
+    // congela a imagem com o relógio ainda andando neste modelo.
+    var usarHls = isLive && !!(window.Hls && Hls.isSupported());
     this.currentUrl = url;
     this.isLive = isLive;
-    this.tryingHls = false;
+    this.tryingHls = usarHls;
     this.started = false;
     this.wantPlay = true;
     this.autoPlayTries = 0;
     this.autoRetries = 0;
+    this.framesSeen = false;
     this.settlePlay();
     if (this.autoPlayTimer) {
       clearTimeout(this.autoPlayTimer);
@@ -2496,10 +2511,15 @@ var Player = {
     this.showOverlay();
     this.showLoading();
 
-    video.src = url;
-    this.tryPlay();
+    if (usarHls) {
+      this.startHls(url);
+    } else {
+      video.src = url;
+      this.tryPlay();
+    }
+    // Sem vigilante de quadros: consultar getVideoPlaybackQuality() a cada
+    // 10 s engasga a saída neste webOS. O watchdog de carregamento continua.
     this.armWatchdog();
-    this.armProgressWatchdog();
 
     setTimeout(function () {
       var button = $('btnPlay');
@@ -2563,7 +2583,7 @@ var Player = {
     this.started = true;
     this.autoPlayTries = 0;
     this.hideLoading();
-    this.clearWatchdog();
+    this.clearLoadWatchdog();
     this.scheduleHide();
   },
 
@@ -2596,7 +2616,7 @@ var Player = {
    */
   armWatchdog: function () {
     var self = this;
-    this.clearWatchdog();
+    this.clearLoadWatchdog();
     this.loadTimer = setTimeout(function () {
       self.loadTimer = null;
       if (!App.isPlayerOpen() || !self.currentUrl) return;
@@ -2619,44 +2639,70 @@ var Player = {
     }, 15000);
   },
 
+  /**
+   * Recria o <video>. Trocar só o src não resolve quando o decoder da LG
+   * congela: o elemento continua com o mesmo pipeline preso.
+   */
+  rebuildVideo: function () {
+    var old = this.video || $('video');
+    if (!old || !old.parentNode) {
+      this.video = null;
+      this.bindVideo();
+      return;
+    }
+    var fresh = old.cloneNode(false);
+    fresh.removeAttribute('src');
+    old.parentNode.replaceChild(fresh, old);
+    this.video = null;
+    this.bindVideo();
+  },
+
   /** Recarrega o mesmo endereço mantendo o título e o tipo (ao vivo/vídeo). */
-  reconnect: function (forceBust) {
+  reconnect: function (forceBust, rebuild) {
+    this.destroyHls();
+    if (rebuild) this.rebuildVideo();
     var video = this.video;
     if (!video || !this.currentUrl) return;
 
+    var usarHls = this.isLive && !!(window.Hls && Hls.isSupported());
     this.started = false;
-    this.tryingHls = false;
+    this.tryingHls = usarHls;
+    this.framesSeen = false;
     this.settlePlay();
     this.autoPlayTries = 0;
     if (this.autoPlayTimer) {
       clearTimeout(this.autoPlayTimer);
       this.autoPlayTimer = null;
     }
-    this.destroyHls();
     try {
       video.pause();
       video.removeAttribute('src');
       video.load();
     } catch (e) { /* ignora */ }
 
-    // O servidor às vezes deixa a conexão anterior presa e nunca entrega os
-    // dados. Um parâmetro novo força uma conexão limpa (só em filmes/séries:
-    // em canal ao vivo ele poderia quebrar a lista HLS).
+    // No caminho hls.js a URL fica exata, como no base.apk. O sufixo r= fica
+    // só para filmes/séries e para o fallback nativo quando trava (forceBust).
     var url = this.currentUrl;
-    if (!this.isLive || forceBust) {
+    if (!usarHls && (!this.isLive || forceBust)) {
       url += (url.indexOf('?') < 0 ? '?' : '&') + 'r=' + Date.now();
     }
 
     this.showLoading('Conectando de novo…');
-    video.src = url;
-    this.tryPlay();
+    if (usarHls) {
+      this.startHls(url);
+    } else {
+      video.src = url;
+      this.tryPlay();
+    }
     this.armWatchdog();
-    this.armProgressWatchdog();
   },
 
   /**
-   * Canais ao vivo: se o relógio do vídeo parar de andar (ex.: depois de ~30 s),
-   * abrimos a URL de novo com um parâmetro novo para forçar conexão limpa.
+   * Desativado: a consulta periódica de quadros congelava a saída nesta TV.
+   * Mantido só como referência; não é mais chamado em open/reconnect/hls.
+   * Canais ao vivo: detecta relógio OU quadros parados e reconecta recriando
+   * o <video>. O contador de quadros pega o caso em que a imagem congela mas
+   * o relógio continua andando.
    */
   armProgressWatchdog: function () {
     var self = this;
@@ -2666,35 +2712,65 @@ var Player = {
     }
     if (!this.isLive) return;
     this.lastProgress = -1;
+    this.lastFrames = -1;
+    this.liveTicks = 0;
     this.stallTicks = 0;
     this.progressTimer = setInterval(function () {
       if (!App.isPlayerOpen() || !self.isLive || !self.currentUrl || !self.video) return;
       var video = self.video;
       if (video.paused || video.readyState < 2) return;
+      self.liveTicks += 1;
+
       var t = video.currentTime;
-      if (self.lastProgress >= 0 && t <= self.lastProgress + 0.5) {
-        self.stallTicks += 1;
-      } else {
-        self.stallTicks = 0;
-      }
+      var quality = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+      var frames = quality && typeof quality.totalVideoFrames === 'number'
+        ? quality.totalVideoFrames
+        : (typeof video.webkitDecodedFrameCount === 'number'
+          ? video.webkitDecodedFrameCount : -1);
+      if (frames > 0) self.framesSeen = true;
+
+      // A imagem pode congelar com o relógio andando. Com hls.js este modelo
+      // informa quadros decodificados, então eles mandam; sem eles, usamos o
+      // relógio. Não existe reconexão preventiva: só reconecta com prova real
+      // de parada, para o canal não cortar enquanto está tocando.
+      var usaQuadros = self.framesSeen && frames > 0 && self.lastFrames > 0;
+      var parou = usaQuadros
+        ? frames <= self.lastFrames
+        : self.lastProgress >= 0 && t <= self.lastProgress + 0.5;
+
+      if (parou) self.stallTicks += 1;
+      else self.stallTicks = 0;
       self.lastProgress = t;
+      self.lastFrames = frames;
+
       if (self.stallTicks >= 2) {
         self.stallTicks = 0;
         self.lastProgress = -1;
-        self.reconnect(true);
+        self.lastFrames = -1;
+        self.liveTicks = 0;
+        // Recria o <video>: nesse caso trocar só o src não destrava o decoder.
+        self.reconnect(true, true);
       }
     }, 10000);
   },
 
-  clearWatchdog: function () {
+  clearLoadWatchdog: function () {
     if (this.loadTimer) {
       clearTimeout(this.loadTimer);
       this.loadTimer = null;
     }
+  },
+
+  clearProgressWatchdog: function () {
     if (this.progressTimer) {
       clearInterval(this.progressTimer);
       this.progressTimer = null;
     }
+  },
+
+  clearWatchdog: function () {
+    this.clearLoadWatchdog();
+    this.clearProgressWatchdog();
   },
 
   showLoading: function (text) {
@@ -2714,6 +2790,8 @@ var Player = {
 
   onError: function () {
     this.settlePlay();
+    // Com hls.js ativo, quem trata falha é o Hls.Events.ERROR.
+    if (this.hls) return;
     if (this.tryingHls || !this.currentUrl) {
       this.showError('Verifique se o link ainda está disponível.');
       return;
@@ -2741,6 +2819,7 @@ var Player = {
 
     hls.on(Hls.Events.MANIFEST_PARSED, function () {
       self.tryPlay();
+      self.armWatchdog();
     });
 
     hls.loadSource(url);

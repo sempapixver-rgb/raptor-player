@@ -87,6 +87,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.util.EventLogger
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
@@ -274,6 +275,13 @@ fun PlayerScreen(
     }
 
     var player by remember { mutableStateOf(buildPlayer()) }
+    // Ultimo frame de video processado: base do vigia de imagem congelada.
+    val lastFrameAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+    // Só liga o vigia depois do primeiro frame desta instância do player:
+    // em aparelhos que não informam frames o vigia fica desligado em vez de
+    // recriar o player sem necessidade.
+    val framesSeen = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    var stallRebuilds by remember { mutableIntStateOf(0) }
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
     val playerRef = rememberUpdatedState(player)
 
@@ -364,10 +372,39 @@ fun PlayerScreen(
         playerView?.player = null
         player = buildPlayer()
         playerView?.player = player
+        framesSeen.set(false)
+        lastFrameAt.set(SystemClock.elapsedRealtime())
         player.playWhenReady = true
         player.setMediaItem(mediaItemFor(currentUrl))
         player.prepare()
         player.play()
+    }
+
+    /**
+     * Recria o ExoPlayer do zero (release + instancia nova), como o base.apk
+     * faz a cada play. Retoma filmes/series no ponto em que estavam.
+     */
+    fun rebuildPlayer(startAtMs: Long = 0L) {
+        val old = player
+        playbackError = null
+        userPaused = false
+        if (!isLive && startAtMs > 5_000L) {
+            resumeTarget.longValue = startAtMs
+            resumeApplied.value = false
+        }
+        old.stop()
+        old.release()
+        playerView?.player = null
+        player = buildPlayer()
+        playerView?.player = player
+        player.playWhenReady = true
+        player.setMediaItem(
+            mediaItemFor(if (isLive) currentUrl else freshUrl(currentUrl))
+        )
+        player.prepare()
+        player.play()
+        framesSeen.set(false)
+        lastFrameAt.set(SystemClock.elapsedRealtime())
     }
 
     /** Move o vídeo para um ponto escolhido (barra de tempo ou "Pular abertura"). */
@@ -438,6 +475,9 @@ fun PlayerScreen(
         playbackError = null
         userPaused = false
         retryCount = 0
+        stallRebuilds = 0
+        framesSeen.set(false)
+        lastFrameAt.set(SystemClock.elapsedRealtime())
         // A chave de retomada é o TÍTULO (estável), não a URL (que muda no Xtream).
         resumeTarget.longValue = if (!isLive) prefs.resumeForStable(current.title) else 0L
         resumeApplied.value = false
@@ -626,6 +666,53 @@ fun PlayerScreen(
     // O base.apk NÃO tem watchdog de relógio parado. Aqui o vivo também não
     // recarrega mais em erro/STATE_ENDED: qualquer recarga recriava o decoder e
     // congelava a imagem. O retry agora fica dentro do Loader do Media3.
+
+    // Cada frame de video realmente desenhado atualiza o relogio do vigia.
+    // O onVideoFrameProcessingOffset do Media3 1.3.1 só chega quando o
+    // renderizador para; para detectar imagem congelada é preciso o
+    // VideoFrameMetadataListener, que é chamado a cada frame.
+    DisposableEffect(player) {
+        val listener = VideoFrameMetadataListener { _, _, _, _ ->
+            framesSeen.set(true)
+            lastFrameAt.set(SystemClock.elapsedRealtime())
+        }
+        player.setVideoFrameMetadataListener(listener)
+        onDispose { player.clearVideoFrameMetadataListener(listener) }
+    }
+
+    // Vigia de imagem congelada: se o player diz que esta tocando e nenhum
+    // frame novo chega por 12 s, o decoder de video travou (audio segue).
+    // Recria o player, no maximo 5 vezes por item.
+    LaunchedEffect(player) {
+        while (true) {
+            delay(4_000)
+            if (!foregroundRef.value || !player.isPlaying ||
+                player.playbackState != Player.STATE_READY
+            ) {
+                lastFrameAt.set(SystemClock.elapsedRealtime())
+                continue
+            }
+            val hasVideo = runCatching {
+                player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
+            }.getOrDefault(false)
+            if (!hasVideo || !framesSeen.get()) continue
+            val last = lastFrameAt.get()
+            if (last == 0L) {
+                lastFrameAt.set(SystemClock.elapsedRealtime())
+                continue
+            }
+            if (SystemClock.elapsedRealtime() - last < 12_000L) {
+                stallRebuilds = 0
+                continue
+            }
+            if (stallRebuilds >= 5) {
+                playbackError = "A imagem travou. Toque em Tentar novamente."
+                continue
+            }
+            stallRebuilds += 1
+            rebuildPlayer(if (isLive) 0L else player.currentPosition)
+        }
+    }
 
     // Esconde os controles sozinhos (só enquanto o vídeo está rodando).
     LaunchedEffect(controlsVisible, isPlaying) {

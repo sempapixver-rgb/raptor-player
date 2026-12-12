@@ -5,6 +5,7 @@ import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import android.os.SystemClock
 import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -79,17 +80,23 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.raptor.player.BuildConfig
 import com.raptor.player.data.Dlna
 import com.raptor.player.data.DlnaDevice
 import com.raptor.player.data.Prefs
+import java.io.FileNotFoundException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -123,6 +130,17 @@ private data class EpisodePick(val index: Int, val label: String, val title: Str
 
 /** Temporada com seus epis├│dios, para escolher sem sair do player. */
 private data class SeasonGroup(val season: String, val entries: List<EpisodePick>)
+
+// Mesmo mecanismo do base.apk: o MIME vai explicito para o ExoPlayer
+// escolher o analisador certo mesmo quando o servidor responde com
+// Content-Type generico (evita travar logo apos o primeiro trecho).
+@OptIn(UnstableApi::class)
+internal fun mediaItemFor(url: String): ExoMediaItem {
+    val mime = Util.getAdaptiveMimeTypeForContentType(Util.inferContentType(url))
+    return ExoMediaItem.Builder().setUri(url).apply {
+        if (!mime.isNullOrBlank()) setMimeType(mime)
+    }.build()
+}
 
 /**
  * Corre├º├úo que j├í existe na LG: o servidor ├ás vezes deixa a conex├úo anterior
@@ -224,18 +242,37 @@ fun PlayerScreen(
     // segue isso por padr├úo; o navegador da LG segue sozinho ÔÇö por isso l├í
     // funciona. Aqui liberamos o redirecionamento e damos mais tempo de
     // conex├úo, que no celular (Wi-Fi/4G) costuma ser mais lento que no Fire TV.
-    val player = remember {
+    // Mesma base do APK de referencia (com.ar.netmixplus): buffer padrao do
+    // ExoPlayer (30 s minimo / 60 s maximo), redirecionamento 302 liberado e
+    // uma instancia nova do player a cada reconexao. Reciclar a mesma
+    // instancia deixava o decodificador de video preso: o video comeca e
+    // depois congela (audio segue), que e o relato dos clientes.
+    fun buildPlayer(): ExoPlayer {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(30_000)
             .setReadTimeoutMs(30_000)
-        ExoPlayer.Builder(context)
+        // No ao vivo, segmento 404 e trecho que ja saiu da janela do servidor.
+        // Abrir o erro na hora deixa o onPlayerError saltar para a borda do
+        // vivo; repetir a mesma URL prendia o player em 59,88 s sem imagem.
+        val retryPolicy = object : DefaultLoadErrorHandlingPolicy() {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorInfo): Long {
+                val error = loadErrorInfo.exception
+                val gone = error is HttpDataSource.InvalidResponseCodeException ||
+                    error is FileNotFoundException
+                return if (isLive && gone) C.TIME_UNSET
+                       else super.getRetryDelayMsFor(loadErrorInfo).coerceAtMost(2_000L)
+            }
+        }
+        return ExoPlayer.Builder(context)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(context).setDataSourceFactory(httpFactory)
+                DefaultMediaSourceFactory(context)
+                    .setDataSourceFactory(httpFactory)
+                    .setLoadErrorHandlingPolicy(retryPolicy)
             )
             // Mesmo motor do base.apk: DefaultRenderersFactory com extension
-            // renderers no modo PREFER. No Fire OS mantemos o padr├úo, que j├í
-            // est├í est├ível e n├úo pode ser alterado sem autoriza├º├úo.
+            // renderers no modo PREFER. No Fire OS mantemos o padrao, que ja
+            // esta estavel e nao pode ser alterado sem autorizacao.
             .setRenderersFactory(
                 DefaultRenderersFactory(context).setExtensionRendererMode(
                     if (BuildConfig.FLAVOR == "mobile")
@@ -246,16 +283,20 @@ fun PlayerScreen(
             )
             .setLoadControl(
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(
-                        if (BuildConfig.FLAVOR == "mobile") 30_000 else 20_000,
-                        if (BuildConfig.FLAVOR == "mobile") 60_000 else 45_000,
-                        1_500,
-                        3_000,
-                    )
+                    .setBufferDurationsMs(30_000, 60_000, 2_500, 5_000)
                     .build()
             )
             .build()
     }
+
+    var player by remember { mutableStateOf(buildPlayer()) }
+    // Ultimo frame de video processado: base do vigia de imagem congelada.
+    val lastFrameAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+    // Só liga o vigia depois do primeiro frame desta instância do player:
+    // em aparelhos que não informam frames o vigia fica desligado em vez de
+    // recriar o player sem necessidade.
+    val framesSeen = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    var stallRebuilds by remember { mutableIntStateOf(0) }
 
     // Recarrega o item atual do zero. Usado pelo bot├úo "Tentar novamente" e
     // quando o usu├írio aperta play com o player em IDLE/erro.
@@ -264,7 +305,7 @@ fun PlayerScreen(
         userPaused = false
         controlsVisible = true
         player.playWhenReady = true
-        player.setMediaItem(ExoMediaItem.fromUri(freshUrl(current.url)))
+        player.setMediaItem(mediaItemFor(freshUrl(current.url)))
         player.prepare()
         player.play()
     }
@@ -293,7 +334,7 @@ fun PlayerScreen(
                 player.playbackState == Player.STATE_BUFFERING ||
                 player.playerError != null
             ) {
-                player.setMediaItem(ExoMediaItem.fromUri(freshUrl(current.url)))
+                player.setMediaItem(mediaItemFor(freshUrl(current.url)))
                 player.prepare()
             }
             player.play()
@@ -312,7 +353,7 @@ fun PlayerScreen(
     val appliedRef = rememberUpdatedState(resumeApplied)
     val targetRef = rememberUpdatedState(resumeTarget)
 
-    /** Recarrega com conex├úo nova sem perder o ponto atual do v├¡deo. */
+    /** Recarrega com conexao nova sem perder o ponto atual do video. */
     fun reloadPreservingPosition() {
         val saved = if (!isLive) player.currentPosition else 0L
         if (saved > 5_000L) {
@@ -321,9 +362,38 @@ fun PlayerScreen(
         }
         playbackError = null
         player.playWhenReady = true
-        player.setMediaItem(ExoMediaItem.fromUri(freshUrl(currentUrl)))
+        player.setMediaItem(mediaItemFor(freshUrl(currentUrl)))
         player.prepare()
         player.play()
+    }
+
+    /**
+     * Recria o ExoPlayer do zero, como o base.apk faz a cada play
+     * (release + instancia nova). Usado quando a imagem congela com o audio
+     * seguindo: o decodificador de video da TV fica preso e somente uma
+     * instancia nova o libera.
+     */
+    fun rebuildPlayer(startAtMs: Long = 0L) {
+        val old = player
+        playbackError = null
+        userPaused = false
+        if (!isLive && startAtMs > 5_000L) {
+            resumeTarget.longValue = startAtMs
+            resumeApplied.value = false
+        }
+        old.stop()
+        old.release()
+        playerViewRef[0]?.player = null
+        player = buildPlayer()
+        playerViewRef[0]?.player = player
+        player.playWhenReady = true
+        player.setMediaItem(
+            mediaItemFor(if (isLive) currentUrl else freshUrl(currentUrl))
+        )
+        player.prepare()
+        player.play()
+        framesSeen.set(false)
+        lastFrameAt.set(SystemClock.elapsedRealtime())
     }
 
     /** Move o v├¡deo para um ponto escolhido (barra de tempo ou "Pular abertura"). */
@@ -419,6 +489,9 @@ fun PlayerScreen(
         playbackError = null
         userPaused = false
         retryCount = 0
+        stallRebuilds = 0
+        framesSeen.set(false)
+        lastFrameAt.set(SystemClock.elapsedRealtime())
         // A chave de retomada ├® o T├ìTULO (est├ível), n├úo a URL (que muda no Xtream).
         resumeTarget.longValue = if (!isLive) prefs.resumeForStable(current.title) else 0L
         resumeApplied.value = false
@@ -428,7 +501,7 @@ fun PlayerScreen(
         // Primeira abertura usa a URL exata do servidor, como no base.apk.
         // O cache-buster fica s├│ nas reconex├Áes: some M3U com token na URL
         // rejeita par├ómetro acrescentado.
-        player.setMediaItem(ExoMediaItem.fromUri(current.url))
+        player.setMediaItem(mediaItemFor(current.url))
         player.prepare()
         player.play()
     }
@@ -493,13 +566,61 @@ fun PlayerScreen(
                 continue
             }
             retryCount = tries + 1
-            reloadPreservingPosition()
+            rebuildPlayer(if (isLive) 0L else player.currentPosition)
         }
     }
 
     // Mesma corre├º├úo da LG: em alguns aparelhos o primeiro play() ├® recusado
     // e o v├¡deo fica parado. Insiste algumas vezes se o v├¡deo ficou pronto
     // mas n├úo come├ºou ÔÇö nunca se o usu├írio pausou ou o app saiu de plano.
+    // Cada frame de video realmente desenhado atualiza o relogio do vigia.
+    // O onVideoFrameProcessingOffset do Media3 1.3.1 só chega quando o
+    // renderizador para; para detectar imagem congelada é preciso o
+    // VideoFrameMetadataListener, que é chamado a cada frame.
+    DisposableEffect(player) {
+        val listener = VideoFrameMetadataListener { _, _, _, _ ->
+            framesSeen.set(true)
+            lastFrameAt.set(SystemClock.elapsedRealtime())
+        }
+        player.setVideoFrameMetadataListener(listener)
+        onDispose { player.clearVideoFrameMetadataListener(listener) }
+    }
+
+    // Vigia de imagem congelada (canal, filme e serie): se o player diz que
+    // esta tocando e nenhum frame novo chega por 12 s, o decoder de video
+    // travou. O base.apk resolve recriando o player; fazemos o mesmo, no
+    // maximo 5 vezes por item para nao entrar em loop com stream fora do ar.
+    LaunchedEffect(player) {
+        while (true) {
+            delay(4_000)
+            if (!foregroundRef.value || !player.isPlaying ||
+                player.playbackState != Player.STATE_READY
+            ) {
+                lastFrameAt.set(SystemClock.elapsedRealtime())
+                continue
+            }
+            val hasVideo = runCatching {
+                player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
+            }.getOrDefault(false)
+            if (!hasVideo || !framesSeen.get()) continue
+            val last = lastFrameAt.get()
+            if (last == 0L) {
+                lastFrameAt.set(SystemClock.elapsedRealtime())
+                continue
+            }
+            if (SystemClock.elapsedRealtime() - last < 12_000L) {
+                stallRebuilds = 0
+                continue
+            }
+            if (stallRebuilds >= 5) {
+                playbackError = "A imagem travou. Toque em Tentar novamente."
+                continue
+            }
+            stallRebuilds += 1
+            rebuildPlayer(if (isLive) 0L else player.currentPosition)
+        }
+    }
+
     LaunchedEffect(current.url) {
         var tries = 0
         while (tries < 8) {
@@ -590,7 +711,6 @@ fun PlayerScreen(
         var stalled = 0
         while (true) {
             delay(10_000)
-            val url = currentUrl
             if (!isLive || !player.isPlaying ||
                 player.playbackState != Player.STATE_READY
             ) {
@@ -602,10 +722,9 @@ fun PlayerScreen(
             if (lastPosition >= 0 && pos <= lastPosition + 500L) stalled += 1 else stalled = 0
             lastPosition = pos
             if (stalled >= 2) {
-                player.playWhenReady = true
-                player.setMediaItem(ExoMediaItem.fromUri(freshUrl(url)))
-                player.prepare()
-                player.play()
+                // Reabrir no MESMO player deixava a posicao presa e o
+                // decoder sem entrada. Instancia nova resolve.
+                rebuildPlayer()
                 stalled = 0
                 lastPosition = -1L
             }
@@ -814,7 +933,7 @@ fun PlayerScreen(
                         if (player.playbackState == Player.STATE_IDLE ||
                             player.playbackState == Player.STATE_ENDED
                         ) {
-                            player.setMediaItem(ExoMediaItem.fromUri(freshUrl(current.url)))
+                            player.setMediaItem(mediaItemFor(freshUrl(current.url)))
                             player.prepare()
                         }
                         player.play()
@@ -925,7 +1044,10 @@ fun PlayerScreen(
                     playerViewRef[0] = this
                 }
             },
-            update = { view -> view.resizeMode = screenFit.mode },
+            update = { view ->
+                if (view.player !== player) view.player = player
+                view.resizeMode = screenFit.mode
+            },
             modifier = Modifier.fillMaxSize()
         )
         // Reaplica quando o cliente troca a opcao: funciona com o video

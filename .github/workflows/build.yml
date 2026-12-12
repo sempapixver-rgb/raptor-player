@@ -47,8 +47,8 @@ jobs:
       - name: Permissao do gradlew
         run: chmod +x ./gradlew
 
-      - name: Compilar debug e release (mobile + Fire TV)
-        run: ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+      - name: Compilar debug e release (mobile + Fire TV + Sony)
+        run: ./gradlew assembleDebug assembleRelease bundleSonyRelease --no-daemon --stacktrace
 
       - name: Assinar as duas copias
         env:
