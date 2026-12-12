@@ -520,7 +520,7 @@ fun PlayerScreen(
                     playbackError = null
                     // URL nova e posi├º├úo preservada: repetir a mesma faz o
                     // servidor devolver o erro; recome├ºar do zero perdia a retomada.
-                    reloadPreservingPosition()
+                    rebuildPlayer(player.currentPosition)
                 }
             }
 

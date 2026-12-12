@@ -1,7 +1,7 @@
 /* Raptor Player — Tizen (Samsung). Controlador principal.
    Base: versão webOS 1.2.1 (funcionalidade idêntica). */
 
-var APP_VERSION = '1.2.1';
+var APP_VERSION = '1.2.2';
 
 /* Itens por página: evita milhares de elementos na memória da TV. */
 var PAGE_SIZE = 60;
@@ -2421,7 +2421,9 @@ var Player = {
     this.video.addEventListener('playing', function () {
       self.started = true;
       self.hideLoading();
-      self.clearWatchdog();
+      // Mantem o vigia de imagem: o video pode congelar com o relogio
+      // ainda andando (audio segue). So o vigia de carregamento sai.
+      self.clearLoadWatchdog();
       self.scheduleHide();
     }, false);
     this.video.addEventListener('waiting', function () {
@@ -2556,7 +2558,7 @@ var Player = {
     this.started = true;
     this.autoPlayTries = 0;
     this.hideLoading();
-    this.clearWatchdog();
+    this.clearLoadWatchdog();
     this.scheduleHide();
   },
 
@@ -2645,35 +2647,71 @@ var Player = {
   },
 
   /**
-   * Canais ao vivo: se o relógio do vídeo parar de andar (ex.: depois de ~30 s),
-   * abrimos a URL de novo com um parâmetro novo para forçar conexão limpa.
+   * Imagem congelada sem erro: se o relogio do video parar OU os quadros
+   * decodificados pararem (audio segue), abre de novo com URL nova. Vale
+   * para canal ao vivo, filme e serie. Em filme/serie guarda a posicao.
    */
   armProgressWatchdog: function () {
     var self = this;
+    this.clearProgressWatchdog();
+    this.lastProgress = -1;
+    this.lastFrames = -1;
+    this.framesSeen = false;
+    this.stallTicks = 0;
+    this.progressTimer = setInterval(function () {
+      if (!App.isPlayerOpen() || !self.currentUrl || !self.video) return;
+      var video = self.video;
+      if (video.paused || video.readyState < 2) return;
+
+      var t = video.currentTime;
+      var quality = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+      var frames = quality && typeof quality.totalVideoFrames === 'number'
+        ? quality.totalVideoFrames
+        : (typeof video.webkitDecodedFrameCount === 'number'
+          ? video.webkitDecodedFrameCount : -1);
+      if (frames > 0) self.framesSeen = true;
+
+      // Com contagem de quadros, ela manda: pega a imagem congelada com o
+      // relogio andando. Sem ela, so o relogio.
+      var usaQuadros = self.framesSeen && frames > 0 && self.lastFrames > 0;
+      var parou = usaQuadros
+        ? frames <= self.lastFrames
+        : self.lastProgress >= 0 && t <= self.lastProgress + 0.5;
+      if (parou) self.stallTicks += 1;
+      else self.stallTicks = 0;
+      self.lastProgress = t;
+      self.lastFrames = frames;
+
+      if (self.stallTicks >= 2) {
+        self.stallTicks = 0;
+        self.lastProgress = -1;
+        self.lastFrames = -1;
+        self.framesSeen = false;
+        // Filme/serie: volta no ponto em que estava.
+        if (!self.isLive) {
+          var pos = (Number(t) || 0) * 1000;
+          if (pos > 5000) {
+            self.resumePending = pos;
+            self.resumeApplied = false;
+          }
+        }
+        self.reconnect(true);
+      }
+    }, 10000);
+  },
+
+  clearLoadWatchdog: function () {
+    if (this.loadTimer) {
+      clearTimeout(this.loadTimer);
+      this.loadTimer = null;
+    }
+  },
+
+  clearProgressWatchdog: function () {
     if (this.progressTimer) {
       clearInterval(this.progressTimer);
       this.progressTimer = null;
     }
-    if (!this.isLive) return;
-    this.lastProgress = -1;
-    this.stallTicks = 0;
-    this.progressTimer = setInterval(function () {
-      if (!App.isPlayerOpen() || !self.isLive || !self.currentUrl || !self.video) return;
-      var video = self.video;
-      if (video.paused || video.readyState < 2) return;
-      var t = video.currentTime;
-      if (self.lastProgress >= 0 && t <= self.lastProgress + 0.5) {
-        self.stallTicks += 1;
-      } else {
-        self.stallTicks = 0;
-      }
-      self.lastProgress = t;
-      if (self.stallTicks >= 2) {
-        self.stallTicks = 0;
-        self.lastProgress = -1;
-        self.reconnect(true);
-      }
-    }, 10000);
   },
 
   clearWatchdog: function () {

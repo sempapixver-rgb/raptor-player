@@ -516,11 +516,13 @@ fun PlayerScreen(
                     }
                     return
                 }
-                // Filmes/séries continuam com a reconexão antiga.
+                // Filmes/séries: instância nova do player (como no base.apk).
+                // Reutilizar a mesma depois de um erro deixava o decodificador
+                // preso: o vídeo começava e congelava com o áudio seguindo.
                 if (error.errorCode == 1002) {
                     retryCount = 0
                     playbackError = null
-                    reloadPreservingPosition()
+                    rebuildPlayer(player.currentPosition)
                     return
                 }
                 playbackError = error.message ?: "Não foi possível reproduzir"
@@ -530,7 +532,7 @@ fun PlayerScreen(
                 } else {
                     retryCount = tries + 1
                     playbackError = null
-                    reloadPreservingPosition()
+                    rebuildPlayer(player.currentPosition)
                 }
             }
 
