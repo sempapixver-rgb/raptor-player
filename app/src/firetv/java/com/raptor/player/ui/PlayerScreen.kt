@@ -635,19 +635,27 @@ fun PlayerScreen(
         }
     }
 
-    // Mant├®m a tela ligada enquanto o player est├í aberto.
+    // Mantem a tela ligada enquanto o player esta aberto.
     DisposableEffect(player) {
         val window = context.findActivity()?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            // Salva a posi├º├úo final somente se o player chegou a carregar e
-            // avan├ºou de verdade ÔÇö salvar 0 apagava a retomada.
-            val pos = player.currentPosition
+        }
+    }
+
+    // Salva a posicao e libera o player ao sair da tela.
+    // (Salvar aqui, antes do release: depois do release o position vira 0
+    // e o filme/serie recomecava do zero.)
+    DisposableEffect(Unit) {
+        onDispose {
+            val p = playerRef.value
+            val pos = runCatching { p.currentPosition }.getOrDefault(0L)
             if (!isLive && pos > 5_000L) {
                 runCatching { prefs.saveResumeStable(currentTitle, pos) }
             }
-            player.release()
+            playerView?.player = null
+            runCatching { p.release() }
         }
     }
 
