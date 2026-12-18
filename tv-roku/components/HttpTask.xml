@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="HttpTask" extends="Task">
+  <script type="text/brightscript" uri="pkg:/source/util.brs" />
+  <script type="text/brightscript" uri="pkg:/source/api.brs" />
+  <script type="text/brightscript" uri="./HttpTask.brs" />
+  <interface>
+    <field id="mode" type="string" />
+    <field id="params" type="assocarray" />
+    <field id="result" type="assocarray" />
+    <field id="status" type="string" />
+    <field id="cancelled" type="boolean" value="false" />
+  </interface>
+</component>

@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MainScene" extends="Scene">
+
+  <script type="text/brightscript" uri="pkg:/source/util.brs" />
+  <script type="text/brightscript" uri="pkg:/source/store.brs" />
+  <script type="text/brightscript" uri="pkg:/source/text.brs" />
+  <script type="text/brightscript" uri="./MainScene.brs" />
+
+  <interface>
+    <field id="deepLink" type="assocarray" onChange="onDeepLink" />
+  </interface>
+
+  <children>
+
+    <Rectangle id="bg" x="0" y="0" width="1920" height="1080" color="0x0B0F0CFF" />
+
+    <Label id="brand" x="80" y="34" width="900" height="56"
+      text="RAPTOR PLAYER" fontSize="36" bold="true" color="0xFFFFFFFF" />
+    <Label id="clock" x="1660" y="38" width="180" height="48"
+      text="00:00" fontSize="28" color="0x9CB6A8FF" horizAlign="right" />
+
+    <!-- ---------------------------------------------------------- TERMOS -->
+    <Group id="termsScreen">
+      <Label id="termsTitle" x="120" y="140" width="1680" height="70"
+        text="TERMOS DE USO" fontSize="46" bold="true" color="0xE6F2EAFF" />
+      <Rectangle x="120" y="230" width="1680" height="600" color="0x13251CFF" />
+      <Label id="termsPage" x="160" y="255" width="1600" height="555"
+        text="" fontSize="25" color="0xF2F7F4FF" wrap="true" />
+      <Button id="termsNext" x="140" y="870" width="420" height="82"
+        text="Continuar" fontSize="28" color="0x1D5138FF" focusedColor="0x2E7A55FF"
+        textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" />
+      <Label id="termsHint" x="600" y="895" width="1100" height="50"
+        text="Use o controle para navegar. OK para continuar." fontSize="22" color="0x8FA99AFF" />
+    </Group>
+
+    <!-- -------------------------------------------------------- ATIVACAO -->
+    <Group id="activateScreen" visible="false">
+      <Label id="actTitle" x="120" y="140" width="1680" height="70"
+        text="ATIVE SUA TV" fontSize="46" bold="true" color="0xE6F2EAFF" />
+      <Label id="actSubtitle" x="120" y="215" width="1680" height="50"
+        text="Este e apenas um tocador de video. Voce informa as listas no site." fontSize="25" color="0xAFC5B8FF" />
+
+      <Rectangle x="120" y="300" width="760" height="600" color="0x13251CFF" />
+      <Label id="codeLabel" x="160" y="330" width="680" height="50"
+        text="CODIGO DESTE APARELHO" fontSize="24" bold="true" color="0x9CB6A8FF" />
+      <Label id="macCode" x="160" y="395" width="680" height="80"
+        text="--:--:--:--:--:--" fontSize="52" bold="true" color="0xFFFFFFFF" />
+      <Label id="siteLabel" x="160" y="500" width="680" height="50"
+        text="raptor-player.netlify.app" fontSize="28" color="0xE6F2EAFF" />
+      <Label id="actInfo" x="160" y="570" width="660" height="230"
+        text="Acesse o site no celular ou computador, informe este codigo e cadastre sua lista. Depois use Ativar TV para ver o QR Code." fontSize="24" color="0xC9D9D0FF" wrap="true" />
+
+      <QRCode id="qr" x="950" y="300" width="360" height="360"
+        pixel="5" border="3" ecl="M"
+        darkColor="0x0B0F0CFF" lightColor="0xFFFFFFFF" />
+
+      <Button id="btnActivate" x="940" y="700" width="420" height="82"
+        text="Ativar TV" fontSize="28" color="0x1D5138FF" focusedColor="0x2E7A55FF"
+        textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" />
+      <Button id="btnDemo" x="940" y="810" width="420" height="82"
+        text="Testar o player" fontSize="28" color="0x1D5138FF" focusedColor="0x2E7A55FF"
+        textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" />
+    </Group>
+
+    <!-- ----------------------------------------------- QR AMPLIADO (POP) -->
+    <Group id="qrModal" visible="false">
+      <Rectangle x="0" y="0" width="1920" height="1080" color="0x000000E6" />
+      <Rectangle x="560" y="90" width="800" height="900" color="0x13251CFF" />
+      <Label id="qrModalTitle" x="620" y="130" width="680" height="60"
+        text="ATIVAR TV" fontSize="38" bold="true" color="0xFFFFFFFF" horizAlign="center" />
+      <QRCode id="qrBig" x="700" y="220" width="520" height="520"
+        pixel="8" border="3" ecl="M"
+        darkColor="0x0B0F0CFF" lightColor="0xFFFFFFFF" />
+      <Label id="activateCode" x="620" y="760" width="680" height="70"
+        text="--:--:--:--:--:--" fontSize="40" bold="true" color="0xFFFFFFFF" horizAlign="center" />
+      <Button id="btnActivateClose" x="740" y="850" width="440" height="82"
+        text="Fechar" fontSize="28" color="0x1D5138FF" focusedColor="0x2E7A55FF"
+        textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" />
+    </Group>
+
+    <!-- --------------------------------------------------------- PLAYER -->
+    <Group id="playerScreen" visible="false">
+      <Video id="video" x="0" y="0" width="1920" height="1080" />
+
+      <Group id="playerOverlay" visible="false">
+        <Rectangle x="0" y="0" width="1920" height="170" color="0x000000CC" />
+        <Rectangle x="0" y="940" width="1920" height="140" color="0x000000CC" />
+        <Label id="playerTitle" x="80" y="30" width="1500" height="60"
+          text="" fontSize="36" bold="true" color="0xFFFFFFFF" />
+        <Label id="playerBadge" x="1620" y="36" width="220" height="50"
+          text="VIDEO" fontSize="24" color="0xB8CFBFFF" horizAlign="right" />
+        <Rectangle id="progressTrack" x="80" y="1000" width="1600" height="10" color="0x486459FF" />
+        <Rectangle id="progressFill" x="80" y="1000" width="0" height="10" color="0x5BE08FFF" />
+        <Label id="timeNow" x="80" y="1025" width="200" height="44" text="00:00" fontSize="24" color="0xFFFFFFFF" />
+        <Label id="timeEnd" x="1480" y="1025" width="200" height="44" text="--:--" fontSize="24" color="0xFFFFFFFF" horizAlign="right" />
+        <Button id="btnPlay" x="80" y="160" width="150" height="72"
+          text="Pausar" fontSize="24" color="0x1D5138FF" focusedColor="0x2E7A55FF"
+          textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" />
+        <Button id="btnPrevPlay" x="250" y="160" width="170" height="72"
+          text="Anterior" fontSize="24" color="0x1D5138FF" focusedColor="0x2E7A55FF"
+          textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" />
+        <Button id="btnNextPlay" x="440" y="160" width="170" height="72"
+          text="Proximo" fontSize="24" color="0x1D5138FF" focusedColor="0x2E7A55FF"
+          textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" />
+      </Group>
+
+      <Group id="playerLoading" visible="false">
+        <Rectangle x="0" y="0" width="1920" height="1080" color="0x00000099" />
+        <Label id="playerLoadingText" x="460" y="500" width="1000" height="90"
+          text="Carregando..." fontSize="40" bold="true" color="0xFFFFFFFF" horizAlign="center" />
+      </Group>
+
+      <Group id="playerError" visible="false">
+        <Rectangle x="0" y="0" width="1920" height="1080" color="0x000000E6" />
+        <Label x="360" y="420" width="1200" height="70" text="NAO FOI POSSIVEL REPRODUZIR"
+          fontSize="40" bold="true" color="0xFFFFFFFF" horizAlign="center" />
+        <Label id="playerErrorSub" x="360" y="510" width="1200" height="100"
+          text="" fontSize="28" color="0xD7E4DCFF" horizAlign="center" wrap="true" />
+        <Button id="btnRetryPlay" x="760" y="650" width="400" height="82"
+          text="Tentar novamente" fontSize="28" color="0x1D5138FF" focusedColor="0x2E7A55FF"
+          textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" />
+      </Group>
+    </Group>
+
+    <Timer id="loadTimer" repeat="false" duration="3" />
+    <Timer id="hideTimer" repeat="false" duration="4.5" />
+
+  </children>
+</component>
