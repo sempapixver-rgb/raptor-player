@@ -112,7 +112,7 @@
 
       <Group id="playerError" visible="false">
         <Rectangle x="0" y="0" width="1920" height="1080" color="0x000000E6" />
-        <Label x="360" y="420" width="1200" height="70" text="NAO FOI POSSIVEL REPRODUZIR"
+        <Label id="playerErrorTitle" x="360" y="420" width="1200" height="70" text="NAO FOI POSSIVEL REPRODUZIR"
           fontSize="40" bold="true" color="0xFFFFFFFF" horizAlign="center" />
         <Label id="playerErrorSub" x="360" y="510" width="1200" height="100"
           text="" fontSize="28" color="0xD7E4DCFF" horizAlign="center" wrap="true" />

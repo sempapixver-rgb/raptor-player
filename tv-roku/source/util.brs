@@ -1,6 +1,19 @@
 ' Utilidades gerais do Raptor Player (Roku).
 ' Este arquivo e incluido pelos componentes e pelas Tasks.
 
+function appLanguage() as String
+  di = CreateObject("roDeviceInfo")
+  if di <> invalid then
+    loc = LCase(StrValue(di.GetCurrentLocale()))
+    if Left(loc, 2) = "pt" then return "pt"
+  end if
+  return "en"
+end function
+
+function isEnglishApp() as Boolean
+  return appLanguage() = "en"
+end function
+
 function fold(value as Dynamic) as String
   s = LCase(StrValue(value))
   accents = [
@@ -325,6 +338,14 @@ function fmtTime(seconds as Dynamic) as String
 end function
 
 function demoItems() as Object
+  if isEnglishApp() then
+    return [
+      { id: "demo-1", name: "Sample 1 - Sintel (720p)", kind: "VOD", logo: "", category: "Samples", directUrl: "https://github.com/sempapixver-rgb/raptor-player/releases/download/demo-media/demo-1.mp4", containerExtension: "mp4" },
+      { id: "demo-2", name: "Sample 2 - Big Buck Bunny", kind: "VOD", logo: "", category: "Samples", directUrl: "https://github.com/sempapixver-rgb/raptor-player/releases/download/demo-media/demo-2.mp4", containerExtension: "mp4" },
+      { id: "demo-3", name: "Sample 3 - Sintel (trailer)", kind: "VOD", logo: "", category: "Samples", directUrl: "https://github.com/sempapixver-rgb/raptor-player/releases/download/demo-media/demo-3.mp4", containerExtension: "mp4" },
+      { id: "demo-4", name: "Sample 4 - Jellyfish (720p)", kind: "VOD", logo: "", category: "Samples", directUrl: "https://github.com/sempapixver-rgb/raptor-player/releases/download/demo-media/demo-4.mp4", containerExtension: "mp4" }
+    ]
+  end if
   return [
     { id: "demo-1", name: "Exemplo 1 - Sintel (720p)", kind: "VOD", logo: "", category: "Exemplos", directUrl: "https://github.com/sempapixver-rgb/raptor-player/releases/download/demo-media/demo-1.mp4", containerExtension: "mp4" },
     { id: "demo-2", name: "Exemplo 2 - Big Buck Bunny", kind: "VOD", logo: "", category: "Exemplos", directUrl: "https://github.com/sempapixver-rgb/raptor-player/releases/download/demo-media/demo-2.mp4", containerExtension: "mp4" },

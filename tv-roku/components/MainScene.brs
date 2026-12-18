@@ -29,6 +29,24 @@ function init() as Void
   m.playerTitle = m.top.FindNode("playerTitle")
   m.errorSub = m.top.FindNode("playerErrorSub")
 
+  ' Idioma do dispositivo (pt_BR ou ingles) em todos os rotulos.
+  m.ui = uiStrings()
+  m.top.FindNode("termsTitle").text = m.ui.termsTitle
+  m.top.FindNode("termsHint").text = m.ui.termsHint
+  m.top.FindNode("actTitle").text = m.ui.activateTitle
+  m.top.FindNode("actSubtitle").text = m.ui.activateSubtitle
+  m.top.FindNode("codeLabel").text = m.ui.deviceCodeLabel
+  m.top.FindNode("actInfo").text = m.ui.activateInfo
+  m.top.FindNode("qrModalTitle").text = m.ui.qrTitle
+  m.top.FindNode("playerBadge").text = m.ui.videoBadge
+  m.top.FindNode("playerLoadingText").text = m.ui.loading
+  m.top.FindNode("playerErrorTitle").text = m.ui.errorTitle
+  m.btnActivate.text = m.ui.activateButton
+  m.btnActivateClose.text = m.ui.closeButton
+  m.btnDemo.text = m.ui.demoButton
+  m.btnRetry.text = m.ui.retry
+  m.errorSub.text = m.ui.errorSub
+
   m.termsNext.ObserveField("buttonSelected", "onTermsNext")
   m.btnActivate.ObserveField("buttonSelected", "onActivate")
   m.btnActivateClose.ObserveField("buttonSelected", "onActivateClose")
@@ -88,9 +106,9 @@ sub showTermsPage()
   end for
   m.termsLabel.text = JoinStrings(out, Chr(10))
   if m.termsPage >= m.termsPageCount - 1 then
-    m.termsNext.text = "Aceitar e continuar"
+    m.termsNext.text = m.ui.termsNextFinal
   else
-    m.termsNext.text = "Continuar"
+    m.termsNext.text = m.ui.termsNext
   end if
 end sub
 
@@ -156,8 +174,8 @@ sub updateDemoNav()
   items = demoItems()
   m.btnPrev.visible = m.demoMode
   m.btnNext.visible = m.demoMode
-  m.btnPrev.text = "Anterior"
-  m.btnNext.text = "Proximo"
+  m.btnPrev.text = m.ui.previousLabel
+  m.btnNext.text = m.ui.nextLabel
 end sub
 
 ' ----------------------------------------------------------------- player
@@ -190,14 +208,14 @@ sub openPlayer(url as String, title as String, isLive as Boolean)
   m.video.control = "play"
 
   m.loadTimer.control = "start"
-  m.btnPlay.text = "Pausar"
+  m.btnPlay.text = m.ui.pauseLabel
   updateDemoNav()
   m.btnPlay.setFocus(true)
 end sub
 
 sub showOverlay()
   m.overlay.visible = true
-  m.btnPlay.text = "Reproduzir" : if m.video.state = "playing" then m.btnPlay.text = "Pausar"
+  m.btnPlay.text = m.ui.playLabel : if m.video.state = "playing" then m.btnPlay.text = m.ui.pauseLabel
   m.hideTimer.control = "start"
 end sub
 
@@ -222,7 +240,7 @@ sub onVideoState(event as Object)
   else if state = "buffering" or state = "pending" then
     if not m.started then m.loading.visible = true
   else if state = "error" or state = "errored" then
-    showError("Verifique se o video continua disponivel.")
+    showError(m.ui.errorSub)
   else if state = "finished" then
     if m.demoMode then
       if not playDemo(m.demoIndex + 1) then showOverlay()
@@ -263,11 +281,11 @@ sub onPlay(event as Object)
   if not event.GetData() then return
   if m.video.state = "playing" then
     m.video.control = "pause"
-    m.btnPlay.text = "Reproduzir"
+    m.btnPlay.text = m.ui.playLabel
     m.overlay.visible = true
   else
     m.video.control = "play"
-    m.btnPlay.text = "Pausar"
+    m.btnPlay.text = m.ui.pauseLabel
     m.hideTimer.control = "start"
   end if
 end sub
