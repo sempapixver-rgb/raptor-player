@@ -1,0 +1,60 @@
+name: Build modulos por plataforma (Android / Sony)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'fix/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [android, sony]
+    steps:
+      - name: Baixar o codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Android SDK
+        run: |
+          set -e
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$PATH"
+          if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" || true
+          fi
+
+      - name: Cache do Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Permissao do gradlew
+        run: chmod +x ./gradlew
+
+      - name: Compilar modulo ${{ matrix.module }}
+        run: ./gradlew :platforms:${{ matrix.module }}:assembleRelease --no-daemon --stacktrace
+
+      - name: Coletar APK
+        run: |
+          set -e
+          APK=$(find platforms/${{ matrix.module }}/build/outputs/apk/release -name '*.apk' | head -n 1)
+          cp "$APK" Raptor-${{ matrix.module }}-modulo.apk
+          ls -lh Raptor-${{ matrix.module }}-modulo.apk
+
+      - name: Salvar artefato (sem publicar)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Raptor-${{ matrix.module }}-modulo
+          path: Raptor-${{ matrix.module }}-modulo.apk
+          retention-days: 7
