@@ -16,6 +16,9 @@ android {
         vectorDrawables { useSupportLibrary = true }
         resourceConfigurations += listOf("pt", "pt-rBR", "en")
         buildConfigField("boolean", "IS_STORE", "false")
+        // Equivale ao flavor "firetv" do build antigo. Mantem exatamente o
+        // mesmo comportamento (sem busca em filmes/series, sem layout mobile).
+        buildConfigField("String", "FLAVOR", "\"firetv\"")
     }
 
     buildTypes {
