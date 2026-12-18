@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Raptor"
 include(":app")
+include(":platforms:firetv")

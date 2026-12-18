@@ -1,0 +1,58 @@
+name: Build Fire TV (modulo separado)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'fix/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Android SDK
+        run: |
+          set -e
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$PATH"
+          if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" || true
+          fi
+          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
+
+      - name: Cache do Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Permissao do gradlew
+        run: chmod +x ./gradlew
+
+      - name: Compilar modulo Fire TV
+        run: ./gradlew :platforms:firetv:assembleRelease --no-daemon --stacktrace
+
+      - name: Coletar APK
+        run: |
+          set -e
+          APK=$(find platforms/firetv/build/outputs/apk/release -name '*.apk' | head -n 1)
+          cp "$APK" Raptor-FireTV-modulo.apk
+          ls -lh Raptor-FireTV-modulo.apk
+
+      - name: Salvar artefato (sem publicar)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Raptor-FireTV-modulo
+          path: Raptor-FireTV-modulo.apk
+          retention-days: 7
