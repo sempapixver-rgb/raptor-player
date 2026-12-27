@@ -411,6 +411,7 @@ private fun SeriesDetailView(
     var seasonIndex by remember(detail?.id) { mutableIntStateOf(0) }
     var backFocused by remember { mutableStateOf(false) }
     var starFocused by remember { mutableStateOf(false) }
+    var favBtnFocused by remember { mutableStateOf(false) }
     val seasons: List<Season> = detail?.seasons.orEmpty()
     val lastEpisode = prefs?.lastEpisode(entry.id)
     // Volta na temporada do último episódio assistido ao reabrir a série.
@@ -500,15 +501,17 @@ private fun SeriesDetailView(
                 // -------------------------------------------- capa + favorito
                 BoxWithConstraints(
                     Modifier
-                        .width(140.dp)
+                        .width(150.dp)
                         .fillMaxHeight()
                         .background(RaptorSurfaceHigh.copy(alpha = 0.3f))
                         .padding(10.dp)
                 ) {
-                    // Só a capa: gênero, ano, nota, sinopse e elenco saíram
-                    // para dar o máximo de espaço à lista de episódios.
+                    // Só a capa e o botão de favoritar: gênero, ano, nota,
+                    // sinopse e elenco saíram para dar espaço aos episódios.
                     val posterWidth = maxWidth
-                    val posterHeight = (posterWidth * 1.5f).coerceAtMost(maxHeight)
+                    val posterHeight = (posterWidth * 1.5f)
+                        .coerceAtMost(maxHeight - 46.dp)
+                    Column(Modifier.fillMaxSize()) {
                     Box(
                         Modifier
                             .width(posterWidth)
@@ -551,7 +554,7 @@ private fun SeriesDetailView(
                             }
                         }
 
-                        // Favorito pequeno, junto da capa.
+                        // Coração pequeno junto da capa.
                         Box(
                             Modifier
                                 .align(Alignment.BottomEnd)
@@ -571,11 +574,43 @@ private fun SeriesDetailView(
                                 .padding(horizontal = 7.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = if (isFavorite) "★" else "☆",
-                                color = if (isFavorite) Color(0xFFFFC107) else Color.White,
+                                text = if (isFavorite) "♥" else "♡",
+                                color = if (isFavorite) Color(0xFFFF5C8A) else Color.White,
                                 fontSize = 13.sp
                             )
                         }
+                    }
+
+                    // Botão "♥ Favoritar" na mesma tela da capa, temporadas
+                    // e episódios — fácil de achar com o controle.
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (favBtnFocused) RaptorGreen.copy(alpha = 0.25f)
+                                else RaptorSurfaceHigh
+                            )
+                            .border(
+                                width = if (favBtnFocused) 1.5.dp else 1.dp,
+                                color = if (favBtnFocused) RaptorGreen
+                                else if (isFavorite) Color(0xFFFF5C8A) else RaptorOutline,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .onFocusChanged { favBtnFocused = it.isFocused }
+                            .clickable(onClick = onStar)
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isFavorite) "♥ Favorito" else "♡ Favoritar",
+                            color = if (isFavorite) Color(0xFFFF5C8A) else RaptorText,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                     }
                 }
 
@@ -640,12 +675,15 @@ private fun SeriesDetailView(
 
                     val episodes = season?.episodes.orEmpty()
                     val last = lastEpisode
-                    val continueIndex = remember(episodes, last) {
-                        if (last == null) -1 else episodes.indexOfFirst { ep ->
+                    // O "▶ VISTO / Continuar" vale para a série inteira (todas
+                    // as temporadas), igual ao site: fica sempre ACIMA do ep 1.
+                    val continueFlatIndex = remember(flatEpisodes, last) {
+                        if (last == null) -1 else flatEpisodes.indexOfFirst { ep ->
                             (last.id.isNotBlank() && ep.id == last.id) ||
                                 (ep.season == last.season && ep.number == last.number)
                         }
                     }
+                    val continueOffset = if (continueFlatIndex >= 0) 1 else 0
                     val listState = rememberLazyListState()
                     // Ao trocar de temporada, volta ao topo da lista.
                     LaunchedEffect(seasonIndex) { listState.scrollToItem(0) }
@@ -667,8 +705,8 @@ private fun SeriesDetailView(
                                     if (listState.layoutInfo.visibleItemsInfo
                                         .none { it.key == id }
                                     ) {
-                                        // O índice 0 é o cabeçalho "EPISÓDIOS".
-                                        listState.scrollToItem(index + 1)
+                                        // Antes dos episódios: cabeçalho e "▶ VISTO".
+                                        listState.scrollToItem(index + 1 + continueOffset)
                                     }
                                     delay(60L)
                                     episodeRequesters.getOrNull(index)?.requestFocus()
@@ -759,15 +797,17 @@ private fun SeriesDetailView(
                             }
                         }
 
-                        if (continueIndex >= 0) {
-                            val ce = episodes[continueIndex]
+                        if (continueFlatIndex >= 0) {
+                            val ce = flatEpisodes[continueFlatIndex]
                             item(key = "ep-continue-${ce.id}") {
                                 EpisodeRow(
                                     episode = ce,
                                     label = "Continuar T${ce.season} E${ce.number} — ${ce.title}",
                                     highlight = true,
                                     onPlay = {
-                                        onPlayEpisode(playQueue, indexById[ce.id] ?: continueIndex, entry)
+                                        val si = seasons.indexOfFirst { s -> s.episodes.contains(ce) }
+                                        if (si >= 0) seasonIndex = si
+                                        onPlayEpisode(playQueue, continueFlatIndex, entry)
                                     }
                                 )
                             }

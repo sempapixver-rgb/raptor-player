@@ -474,18 +474,23 @@ fun PosterCard(
                 }
             }
 
+            // Coração pequeno na capa, também acessível pelo controle (D-pad
+            // para cima/esquerda + OK favorita; OK no centro abre o filme).
+            var heartFocused by remember { mutableStateOf(false) }
             Box(
                 Modifier
                     .align(Alignment.TopStart)
                     .padding(3.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    // O coração é um atalho de toque. No controle, o foco fica
-                    // no pôster inteiro (OK abre o filme); senão o D-pad
-                    // parava no coração de cada capa.
-                    .focusProperties { canFocus = false }
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .border(
+                        width = if (heartFocused) 1.5.dp else 0.dp,
+                        color = if (heartFocused) RaptorGreen else Color.Transparent,
+                        shape = RoundedCornerShape(5.dp)
+                    )
+                    .onFocusChanged { heartFocused = it.isFocused }
                     .clickable(onClick = onStar)
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = if (isFavorite) "♥" else "♡",
