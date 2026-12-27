@@ -1,5 +1,6 @@
 import { getStore } from "@netlify/blobs";
 import { timingSafeEqual } from "node:crypto";
+import { detectWorkingUrl, otherSchemeUrl } from "../shared/protocol.mjs";
 
 const STORE = "reptor-activations";
 const MAX_DEVICES = 2000;
@@ -54,16 +55,22 @@ function tokenOk(req) {
 }
 
 /** Mantém apenas campos conhecidos para não gravar lixo no Blob. */
-function cleanRecord(input, previous) {
+async function cleanRecord(input, previous) {
   const record = { ...(previous || {}) };
 
   if (input.mode !== undefined) {
     record.mode = String(input.mode).toUpperCase() === "M3U" ? "M3U" : "XTREAM";
   }
   if (input.label !== undefined) record.label = String(input.label || "").trim().slice(0, 60);
-  if (input.host !== undefined) record.host = normalizeHost(input.host);
+  if (input.host !== undefined) {
+    record.host = await detectWorkingUrl(normalizeHost(input.host));
+    record.altHost = otherSchemeUrl(record.host);
+  }
   if (input.user !== undefined) record.user = String(input.user || "").trim();
-  if (input.m3u !== undefined) record.m3u = String(input.m3u || "").trim();
+  if (input.m3u !== undefined) {
+    record.m3u = await detectWorkingUrl(String(input.m3u || "").trim());
+    record.altM3u = otherSchemeUrl(record.m3u);
+  }
   if (input.pass !== undefined && String(input.pass) !== "") {
     record.pass = String(input.pass).trim();
   }
@@ -225,7 +232,7 @@ export default async (req) => {
       return json(400, { ok: false, error: "invalid_action" });
     }
 
-    const record = cleanRecord(data, existing || { code });
+    const record = await cleanRecord(data, existing || { code });
     record.code = code;
     record.updatedAt = new Date().toISOString();
     if (!record.activatedAt) record.activatedAt = record.updatedAt;

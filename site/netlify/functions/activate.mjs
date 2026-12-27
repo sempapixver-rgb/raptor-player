@@ -1,4 +1,5 @@
 import { getStore } from "@netlify/blobs";
+import { detectWorkingUrl, otherSchemeUrl, urlProtocol } from "../shared/protocol.mjs";
 
 const STORE = "reptor-activations";
 
@@ -127,11 +128,24 @@ export default async (req) => {
       });
     }
     const xtream = xtreamFromM3u(urlValue);
-    activation = xtream
-      ? { mode: "XTREAM", host: xtream.host, user: xtream.user, pass: xtream.pass, label, code }
-      : { mode, m3u: urlValue, label, code };
+    if (xtream) {
+      // Aceita http e https: guarda o protocolo que o servidor realmente atende.
+      const host = await detectWorkingUrl(xtream.host);
+      activation = {
+        mode: "XTREAM",
+        host,
+        altHost: otherSchemeUrl(host),
+        user: xtream.user,
+        pass: xtream.pass,
+        label,
+        code,
+      };
+    } else {
+      const m3u = await detectWorkingUrl(urlValue);
+      activation = { mode, m3u, altM3u: otherSchemeUrl(m3u), label, code };
+    }
   } else {
-    const host = normalizeHost(data.host);
+    const host = await detectWorkingUrl(normalizeHost(data.host));
     const user = String(data.user || "").trim();
     const pass = String(data.pass || "").trim();
     if (!host || !user || !pass) {
@@ -141,7 +155,7 @@ export default async (req) => {
         message: "Fill in the server, user and password.",
       });
     }
-    activation = { mode, host, user, pass, label, code };
+    activation = { mode, host, altHost: otherSchemeUrl(host), user, pass, label, code };
   }
 
   const record = {
@@ -172,9 +186,14 @@ export default async (req) => {
     });
   }
 
+  const link = record.mode === "M3U" ? record.m3u : record.host;
+  const protocol = urlProtocol(link);
+
   return json(200, {
     ok: true,
     code,
-    message: "Saved! Your TV will load the address automatically in a few seconds.",
+    protocol,
+    link,
+    message: `Saved (${protocol})! TV code ${code} will load your list automatically.`,
   });
 };

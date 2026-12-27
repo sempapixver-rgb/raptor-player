@@ -93,9 +93,11 @@
       var data = await response.json().catch(function () { return {}; });
 
       if (response.ok && data.ok) {
+        var proto = data.protocol ? " (" + data.protocol + ")" : "";
         showResult(
           "ok",
-          "Device registered! The TV code was saved successfully."
+          "Device registered" + proto + "! TV code " + code +
+            " is linked and will load your list automatically."
         );
       } else {
         showResult("err", data.message || "We could not register the device. Please try again.");

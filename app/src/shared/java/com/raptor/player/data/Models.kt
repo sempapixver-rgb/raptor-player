@@ -47,15 +47,15 @@ fun normalizeRemoteUrl(raw: String): String {
 }
 
 /**
- * Versão http:// de um link https://, ou null quando já é http.
- * Muitos painéis entregam o link em https, mas só respondem em http.
+ * Versão do link com o outro protocolo (http ↔ https), ou null se não tiver
+ * esquema. Painéis e listas podem responder só em http ou só em https; o
+ * aparelho tenta os dois para o MAC ativado funcionar em qualquer caso.
  */
-fun httpFallback(url: String): String? =
-    if (url.startsWith("https://", true)) {
-        "http://" + url.substring("https://".length)
-    } else {
-        null
-    }
+fun httpFallback(url: String): String? = when {
+    url.startsWith("https://", true) -> "http://" + url.substring("https://".length)
+    url.startsWith("http://", true) -> "https://" + url.substring("http://".length)
+    else -> null
+}
 
 /** Identidade usada para não duplicar listas salvas. */
 fun Session.key(): String =
