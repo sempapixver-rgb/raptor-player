@@ -375,7 +375,7 @@ var Activation = {
   SITE_BASE: 'https://raptor-player.netlify.app',
 
   siteLink: function (code) {
-    return this.SITE_BASE + '/?code=' + normalizeCode(code);
+    return this.SITE_BASE + '/ativar?code=' + normalizeCode(code);
   },
 
   /** Consulta a ativação no site. Resolve null quando ainda não existe. */

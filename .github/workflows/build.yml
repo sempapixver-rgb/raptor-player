@@ -144,3 +144,18 @@ jobs:
             Raptor-FireTV.apk
             Reptor-FireTV.apk
           fail_on_unmatched_files: true
+
+      # O codigo 2899285 do Downloader aponta para
+      # https://raptor-player.netlify.app/download/Raptor-FireTV.apk
+      # Entao todo build atualiza esse arquivo automaticamente no Netlify.
+      - name: Atualizar APK no site (codigo 2899285 do Downloader)
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          set -e
+          cp ../Raptor-FireTV.apk public/download/Raptor-FireTV.apk
+          cp ../Raptor-release.apk public/download/Raptor-release.apk
+          npx --yes netlify-cli@27.20.1 deploy --prod --dir=public \
+            --message "APKs do commit ${{ github.sha }}"
+        working-directory: site

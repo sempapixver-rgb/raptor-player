@@ -174,7 +174,7 @@ var Device = {
 };
 
 function siteLink(code) {
-  return SITE_BASE + '/?code=' + normalizeCode(code);
+  return SITE_BASE + '/ativar?code=' + normalizeCode(code);
 }
 
 /* ------------------------------------------------------------------ app */
