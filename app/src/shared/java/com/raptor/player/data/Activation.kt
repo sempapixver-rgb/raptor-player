@@ -44,7 +44,7 @@ object Activation {
 
     /** Link que vai dentro do QR Code. */
     fun siteLink(code: String): String =
-        "$SITE_BASE/?code=" + URLEncoder.encode(normalize(code), "UTF-8")
+        "$SITE_BASE/ativar?code=" + URLEncoder.encode(normalize(code), "UTF-8")
 
     /** Só os caracteres que o site espera (A-Z 0-9). */
     fun normalize(code: String): String =

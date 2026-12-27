@@ -12,8 +12,8 @@ android {
         applicationId = "com.raptor.player"
         minSdk = 23
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.4.2"
+        versionCode = 30
+        versionName = "1.4.3"
 
         vectorDrawables { useSupportLibrary = true }
 

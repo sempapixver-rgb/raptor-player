@@ -84,8 +84,8 @@ fun ChannelsScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
 
-    // Busca em todas as pastas (igual ├á LG): o ├¡ndice s├│ ├® baixado quando o
-    // usu├írio digita 2+ letras, nunca ao entrar na aba.
+    // Busca em todas as pastas (igual à LG): o índice só é baixado quando o
+    // usuário digita 2+ letras, nunca ao entrar na aba.
     var searchIndex by remember { mutableStateOf<List<MediaEntry>?>(null) }
     var searchLoading by remember { mutableStateOf(false) }
 
@@ -101,10 +101,10 @@ fun ChannelsScreen(
 
     val base = cacheKey
     // Muda quando as pastas terminam de carregar. Os itens esperam por isso
-    // para n├úo baixar a pasta errada antes da hora.
+    // para não baixar a pasta errada antes da hora.
     var catsVersion by remember { mutableIntStateOf(0) }
 
-    // Pastas da aba (leves). Ao entrar, o app j├í as baixou ÔÇö aqui s├│ reaproveita.
+    // Pastas da aba (leves). Ao entrar, o app já as baixou — aqui só reaproveita.
     LaunchedEffect(retry, refreshKey) {
         error = null
 
@@ -128,8 +128,8 @@ fun ChannelsScreen(
         }
 
         if (categoriesReady) {
-            // Igual ├á LG: ao entrar, abre a ├║ltima pasta usada (ou a primeira).
-            // "Tudo" continua na lista, mas n├úo ├® baixado sozinho ÔÇö era ele que
+            // Igual à LG: ao entrar, abre a última pasta usada (ou a primeira).
+            // "Tudo" continua na lista, mas não é baixado sozinho — era ele que
             // puxava TODOS os canais de uma vez e deixava a abertura lenta.
             val saved = ContentStore.lastFolder(base, MediaKind.LIVE)
             selectedCategory = when {
@@ -141,7 +141,7 @@ fun ChannelsScreen(
         }
     }
 
-    // Itens S├ô da pasta escolhida (em Canais, "Tudo" = todos os LIVE).
+    // Itens SÓ da pasta escolhida (em Canais, "Tudo" = todos os LIVE).
     LaunchedEffect(selectedCategory, catsVersion) {
         if (!categoriesReady) return@LaunchedEffect
 
@@ -168,11 +168,11 @@ fun ChannelsScreen(
         }
     }
 
-    // Busca global da aba: baixa o ├¡ndice uma vez, s├│ depois de digitar.
+    // Busca global da aba: baixa o índice uma vez, só depois de digitar.
     LaunchedEffect(query) {
         val q = query.trim()
         if (q.length < 2 || searchIndex != null || searchLoading) return@LaunchedEffect
-        // Aba j├í pesquisada antes: reaproveita o ├¡ndice sem tocar na rede.
+        // Aba já pesquisada antes: reaproveita o índice sem tocar na rede.
         ContentStore.cachedSearch(base, MediaKind.LIVE)?.let {
             searchIndex = it
             return@LaunchedEffect
@@ -183,28 +183,28 @@ fun ChannelsScreen(
                 ContentStore.searchIndex(source, base, MediaKind.LIVE)
             }
         } catch (_: Throwable) {
-            // Sem o ├¡ndice a busca continua na pasta aberta.
+            // Sem o índice a busca continua na pasta aberta.
         } finally {
             searchLoading = false
         }
     }
 
-    // Grade do meuguia.tv: uma carga s├│, reaproveitada por todos os canais.
-    // Espera um pouco para n├úo competir com a lista de canais, que ├® o que o
-    // usu├írio est├í esperando ver.
+    // Grade do meuguia.tv: uma carga só, reaproveitada por todos os canais.
+    // Espera um pouco para não competir com a lista de canais, que é o que o
+    // usuário está esperando ver.
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(900)
         runCatching { EpgClient.board() }.onSuccess { epgBoard = it }
     }
 
-    // URL de pr├®via do canal selecionado.
+    // URL de prévia do canal selecionado.
     LaunchedEffect(selected?.id) {
         previewUrl = null
         val channel = selected ?: return@LaunchedEffect
         previewUrl = runCatching { source.playUrl(channel) }.getOrNull()
     }
 
-    // Programa├º├úo do canal selecionado.
+    // Programação do canal selecionado.
     LaunchedEffect(selected?.id, epgBoard) {
         val channel = selected ?: return@LaunchedEffect
         epg = null
@@ -227,8 +227,8 @@ fun ChannelsScreen(
 
     val visible = remember(filter, selectedCategory, trimmedQuery, allItems, favoritesLive, recentsLive, searchIndex) {
         val base = when {
-            // Busca em todas as pastas da aba (igual ├á LG). Enquanto o ├¡ndice
-            // n├úo chega, procura s├│ na pasta aberta.
+            // Busca em todas as pastas da aba (igual à LG). Enquanto o índice
+            // não chega, procura só na pasta aberta.
             searching -> searchIndex ?: allItems
             filter == Filter.FAVORITES -> favoritesLive
             filter == Filter.RECENTS -> recentsLive
@@ -241,7 +241,7 @@ fun ChannelsScreen(
     }
 
     if (loading) {
-        LoadingBox("Carregando canaisÔÇª")
+        LoadingBox("Carregando canais…")
         return
     }
     if (error != null) {
@@ -249,8 +249,8 @@ fun ChannelsScreen(
         return
     }
 
-    // A contagem por pasta s├│ ├® confi├ível com "Tudo" carregado; numa pasta
-    // espec├¡fica s├│ os itens dela est├úo na mem├│ria.
+    // A contagem por pasta só é confiável com "Tudo" carregado; numa pasta
+    // específica só os itens dela estão na memória.
     val counts = remember(allItems, selectedCategory) {
         if (selectedCategory != null) {
             emptyMap()
@@ -265,16 +265,8 @@ fun ChannelsScreen(
         }
     }
 
-    // Pagina├º├úo igual ├á LG: a lista da pasta fica no ├¡ndice, mas s├│ 60 linhas
-    // (e 60 logos) s├úo criadas por vez.
-    var page by remember(visible) { mutableIntStateOf(0) }
-    val pageCount = ((visible.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
-    val safePage = page.coerceIn(0, pageCount - 1)
-    val pageItems = remember(visible, safePage) {
-        val from = safePage * PAGE_SIZE
-        val to = (from + PAGE_SIZE).coerceAtMost(visible.size)
-        if (from >= to) emptyList() else visible.subList(from, to)
-    }
+    // Lista contínua: só barra de rolagem, do primeiro ao último canal da
+    // pasta. Sem "Página X de Y". O LazyColumn cria só as linhas visíveis.
 
     Row(Modifier.fillMaxSize()) {
         CategoryPanel(
@@ -309,9 +301,9 @@ fun ChannelsScreen(
             if (searching) {
                 Text(
                     text = "${visible.size} resultados" + when {
-                        searchLoading -> " ┬À buscando em todas as pastasÔÇª"
-                        searchIndex != null -> " ┬À todas as pastas"
-                        else -> " ┬À nesta pasta"
+                        searchLoading -> " · buscando em todas as pastas…"
+                        searchIndex != null -> " · todas as pastas"
+                        else -> " · nesta pasta"
                     },
                     color = RaptorTextDim,
                     fontSize = 10.sp,
@@ -320,7 +312,7 @@ fun ChannelsScreen(
             }
 
             if (itemsLoading && allItems.isEmpty()) {
-                LoadingBox("Carregando canaisÔÇª")
+                LoadingBox("Carregando canais…")
             } else if (visible.isEmpty()) {
                 EmptyBox(
                     if (searching) "Nenhum resultado para \"$trimmedQuery\"."
@@ -331,42 +323,34 @@ fun ChannelsScreen(
                     }
                 )
             } else {
-                Column(Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                    ) {
-                        items(count = pageItems.size, key = { pageItems[it].id }) { index ->
-                            val channel = pageItems[index]
-                            ChannelRow(
-                                number = safePage * PAGE_SIZE + index + 1,
-                                entry = channel,
-                                isFavorite = channel.id in favoriteIds,
-                                selected = selected?.id == channel.id,
-                                onClick = {
-                                    // Um OK no canal j├í abre o v├¡deo (sem
-                                    // precisar ir at├® o bot├úo "Assistir").
-                                    selected = channel
-                                    onPlay(channel, pageItems)
-                                },
-                                onStar = { onToggleFavorite(channel) }
-                            )
-                        }
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(count = visible.size, key = { visible[it].id }) { index ->
+                        val channel = visible[index]
+                        ChannelRow(
+                            number = index + 1,
+                            entry = channel,
+                            isFavorite = channel.id in favoriteIds,
+                            selected = selected?.id == channel.id,
+                            onClick = {
+                                // Um OK no canal já abre o vídeo (sem
+                                // precisar ir até o botão "Assistir").
+                                selected = channel
+                                onPlay(channel, visible)
+                            },
+                            onStar = { onToggleFavorite(channel) }
+                        )
                     }
-                    PagerBar(
-                        page = safePage,
-                        pageCount = pageCount,
-                        onPrev = { page = safePage - 1 },
-                        onNext = { page = safePage + 1 }
-                    )
                 }
             }
         }
 
         VerticalSeparator()
 
-        // --------------------------------------------- pr├®via + programa├º├úo
+        // --------------------------------------------- prévia + programação
         ChannelDetail(
             channel = selected,
             previewUrl = previewUrl,
@@ -374,7 +358,7 @@ fun ChannelsScreen(
             epg = epg,
             epgLoading = epgLoading,
             isFavorite = selected != null && selected?.id in favoriteIds,
-            onPlay = { channel -> onPlay(channel, pageItems) },
+            onPlay = { channel -> onPlay(channel, visible) },
             onStar = { channel -> onToggleFavorite(channel) },
             modifier = Modifier.weight(1f)
         )
@@ -427,7 +411,7 @@ private fun ChannelDetail(
         modifier = modifier.fillMaxSize().padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // ------------------------------------------- coluna esquerda: pr├®via
+        // ------------------------------------------- coluna esquerda: prévia
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Box(
                 Modifier
@@ -445,7 +429,7 @@ private fun ChannelDetail(
 
                 if (previewUrl == null) {
                     Text(
-                        text = "Sem sinal de pr├®via",
+                        text = "Sem sinal de prévia",
                         color = RaptorTextDim,
                         fontSize = 12.sp,
                         modifier = Modifier.align(Alignment.Center)
@@ -458,8 +442,8 @@ private fun ChannelDetail(
                         .padding(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    MiniButton(if (muted) "­ƒöç" else "­ƒöè") { muted = !muted }
-                    MiniButton("ÔøÂ") { onPlay(channel) }
+                    MiniButton(if (muted) "🔇" else "🔊") { muted = !muted }
+                    MiniButton("⛶") { onPlay(channel) }
                 }
 
                 Box(
@@ -476,7 +460,7 @@ private fun ChannelDetail(
 
             Spacer(Modifier.height(10.dp))
 
-        // ---------------------------------------------------------- cabe├ºalho
+        // ---------------------------------------------------------- cabeçalho
         Text(
             text = channel.name,
             color = RaptorText,
@@ -486,7 +470,7 @@ private fun ChannelDetail(
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = epg?.channelName ?: "Programa├º├úo n├úo encontrada",
+            text = epg?.channelName ?: "Programação não encontrada",
             color = RaptorTextDim,
             fontSize = 11.sp,
             maxLines = 1,
@@ -495,8 +479,8 @@ private fun ChannelDetail(
 
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionButton(if (isFavorite) "Ôÿà Favorito" else "Ôÿå Favoritar") { onStar(channel) }
-            ActionButton("ÔûÂ Assistir", primary = true) { onPlay(channel) }
+            ActionButton(if (isFavorite) "★ Favorito" else "☆ Favoritar") { onStar(channel) }
+            ActionButton("▶ Assistir", primary = true) { onPlay(channel) }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -526,11 +510,11 @@ private fun ChannelDetail(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 CircularProgressIndicator(color = RaptorGreen, strokeWidth = 2.dp, modifier = Modifier.width(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Carregando programa├º├úoÔÇª", color = RaptorTextDim, fontSize = 12.sp)
+                Text("Carregando programação…", color = RaptorTextDim, fontSize = 12.sp)
             }
         } else if (current == null) {
             Text(
-                text = "Programa├º├úo indispon├¡vel para este canal.",
+                text = "Programação indisponível para este canal.",
                 color = RaptorTextDim,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 6.dp)
@@ -553,7 +537,7 @@ private fun ChannelDetail(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${current.start} ┬À ${current.genre ?: "Ao vivo"}",
+                    text = "${current.start} · ${current.genre ?: "Ao vivo"}",
                     color = RaptorTextDim,
                     fontSize = 10.sp
                 )
@@ -660,7 +644,7 @@ private fun ActionButton(label: String, primary: Boolean = false, onClick: () ->
     }
 }
 
-/** Pr├®via ao vivo (muda de canal sem sair da tela). */
+/** Prévia ao vivo (muda de canal sem sair da tela). */
 @Composable
 private fun LivePreview(
     url: String?,
@@ -671,8 +655,8 @@ private fun LivePreview(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Um ├║nico player para esta tela. Antes ele era liberado a cada troca de
-    // canal e a pr├®via seguinte usava um player j├í destru├¡do ÔÇö era isso que
+    // Um único player para esta tela. Antes ele era liberado a cada troca de
+    // canal e a prévia seguinte usava um player já destruído — era isso que
     // fechava o app ao navegar entre os canais.
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
@@ -710,15 +694,15 @@ private fun LivePreview(
     }
 
     LaunchedEffect(url, enabled) {
-        // Com o player em tela cheia aberto a pr├®via ├® descartada para n├úo
-        // ocupar uma conex├úo do servidor (limite de conex├Áes da conta).
+        // Com o player em tela cheia aberto a prévia é descartada para não
+        // ocupar uma conexão do servidor (limite de conexões da conta).
         if (url.isNullOrBlank() || !enabled) {
             player.stop()
             player.clearMediaItems()
         } else {
             player.setMediaItem(ExoMediaItem.fromUri(url))
             player.prepare()
-            // Se o app estiver em segundo plano, s├│ prepara: nada de ├íudio.
+            // Se o app estiver em segundo plano, só prepara: nada de áudio.
             if (foregroundRef.value) {
                 player.playWhenReady = true
                 player.play()
@@ -743,7 +727,7 @@ private fun LivePreview(
 }
 
 private fun nowInMinutes(): Int {
-    // O meuguia.tv publica os hor├írios no fuso de Bras├¡lia.
+    // O meuguia.tv publica os horários no fuso de Brasília.
     val calendar = Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Sao_Paulo"))
     return calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
 }

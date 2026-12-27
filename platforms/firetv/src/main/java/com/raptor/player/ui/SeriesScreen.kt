@@ -84,6 +84,7 @@ fun SeriesScreen(
     cacheKey: String = "",
     refreshKey: Int = 0,
     active: Boolean = true,
+    prefs: com.raptor.player.data.Prefs? = null,
     onPlayEpisode: (queue: List<PlayItem>, index: Int, series: MediaEntry) -> Unit,
     onToggleFavorite: (MediaEntry) -> Unit
 ) {
@@ -250,6 +251,7 @@ fun SeriesScreen(
             onBack = { opened = null },
             onRetry = { detailTick++ },
             onStar = { onToggleFavorite(current) },
+            prefs = prefs,
             onPlayEpisode = onPlayEpisode,
             active = active
         )
@@ -344,6 +346,12 @@ fun SeriesScreen(
                 )
             }
 
+            val favStripItems = if (filter == Filter.FAVORITES) emptyList() else favoritesSeries
+            FavoriteStrip(
+                favorites = favStripItems,
+                onClick = { opened = it }
+            )
+
             when {
                 itemsLoading && allItems.isEmpty() -> LoadingBox("Carregando séries…")
 
@@ -396,6 +404,7 @@ private fun SeriesDetailView(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onStar: () -> Unit,
+    prefs: com.raptor.player.data.Prefs? = null,
     onPlayEpisode: (List<PlayItem>, Int, MediaEntry) -> Unit,
     active: Boolean = true
 ) {
@@ -403,6 +412,18 @@ private fun SeriesDetailView(
     var backFocused by remember { mutableStateOf(false) }
     var starFocused by remember { mutableStateOf(false) }
     val seasons: List<Season> = detail?.seasons.orEmpty()
+    val lastEpisode = prefs?.lastEpisode(entry.id)
+    // Volta na temporada do último episódio assistido ao reabrir a série.
+    LaunchedEffect(detail?.id, lastEpisode?.id) {
+        val last = lastEpisode ?: return@LaunchedEffect
+        val idx = seasons.indexOfFirst { s ->
+            s.episodes.any { ep ->
+                (last.id.isNotBlank() && ep.id == last.id) ||
+                    (ep.season == last.season && ep.number == last.number)
+            }
+        }
+        if (idx >= 0) seasonIndex = idx
+    }
     val safeIndex = seasonIndex.coerceIn(0, (seasons.size - 1).coerceAtLeast(0))
     val season = seasons.getOrNull(safeIndex)
 
@@ -618,6 +639,13 @@ private fun SeriesDetailView(
                     Spacer(Modifier.height(6.dp))
 
                     val episodes = season?.episodes.orEmpty()
+                    val last = lastEpisode
+                    val continueIndex = remember(episodes, last) {
+                        if (last == null) -1 else episodes.indexOfFirst { ep ->
+                            (last.id.isNotBlank() && ep.id == last.id) ||
+                                (ep.season == last.season && ep.number == last.number)
+                        }
+                    }
                     val listState = rememberLazyListState()
                     // Ao trocar de temporada, volta ao topo da lista.
                     LaunchedEffect(seasonIndex) { listState.scrollToItem(0) }
@@ -731,6 +759,20 @@ private fun SeriesDetailView(
                             }
                         }
 
+                        if (continueIndex >= 0) {
+                            val ce = episodes[continueIndex]
+                            item(key = "ep-continue-${ce.id}") {
+                                EpisodeRow(
+                                    episode = ce,
+                                    label = "Continuar T${ce.season} E${ce.number} — ${ce.title}",
+                                    highlight = true,
+                                    onPlay = {
+                                        onPlayEpisode(playQueue, indexById[ce.id] ?: continueIndex, entry)
+                                    }
+                                )
+                            }
+                        }
+
                         items(count = episodes.size, key = { episodes[it].id }) { index ->
                             EpisodeRow(
                                 episode = episodes[index],
@@ -758,7 +800,9 @@ private fun SeriesDetailView(
 private fun EpisodeRow(
     episode: Episode,
     onPlay: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    highlight: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
     Row(
@@ -766,11 +810,15 @@ private fun EpisodeRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(
-                if (focused) RaptorGreen.copy(alpha = 0.12f) else RaptorSurfaceHigh.copy(alpha = 0.4f)
+                when {
+                    highlight -> RaptorGreen.copy(alpha = 0.18f)
+                    focused -> RaptorGreen.copy(alpha = 0.12f)
+                    else -> RaptorSurfaceHigh.copy(alpha = 0.4f)
+                }
             )
             .border(
-                width = if (focused) 1.dp else 0.dp,
-                color = if (focused) RaptorGreen else Color.Transparent,
+                width = if (focused || highlight) 1.dp else 0.dp,
+                color = if (focused || highlight) RaptorGreen else Color.Transparent,
                 shape = RoundedCornerShape(8.dp)
             )
             .onFocusChanged { focused = it.isFocused }
@@ -780,16 +828,16 @@ private fun EpisodeRow(
     ) {
         Box(
             Modifier
-                .width(40.dp)
+                .width(if (highlight) 62.dp else 40.dp)
                 .height(28.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(RaptorGreen.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (episode.number > 0) episode.number.toString() else "•",
+                text = if (highlight) "▶ VISTO" else if (episode.number > 0) episode.number.toString() else "•",
                 color = RaptorGreen,
-                fontSize = 11.sp,
+                fontSize = if (highlight) 9.sp else 11.sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -798,7 +846,7 @@ private fun EpisodeRow(
 
         Column(Modifier.weight(1f)) {
             Text(
-                text = episode.title,
+                text = label ?: episode.title,
                 color = RaptorText,
                 fontSize = 13.sp,
                 maxLines = 1,

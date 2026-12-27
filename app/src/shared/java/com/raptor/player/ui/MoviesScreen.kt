@@ -282,6 +282,12 @@ fun MoviesScreen(
                 )
             }
 
+            val favStripItems = if (filter == Filter.FAVORITES) emptyList() else favoritesVod
+            FavoriteStrip(
+                favorites = favStripItems,
+                onClick = { entry -> onPlay(entry, emptyList()) }
+            )
+
             when {
                 itemsLoading && allItems.isEmpty() -> LoadingBox("Carregando filmes…")
 

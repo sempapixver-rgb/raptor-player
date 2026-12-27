@@ -145,6 +145,59 @@ class Prefs(context: Context) {
         sp.edit().remove("rpos:${key.hashCode()}").apply()
     }
 
+    // ------------------------------------------------- último episódio visto
+
+    data class LastEpisode(
+        val id: String,
+        val season: Int,
+        val number: Int,
+        val title: String
+    )
+
+    /** Episódio em que a série parou, para mostrar "▶ VISTO / Continuar". */
+    fun lastEpisode(seriesId: String): LastEpisode? {
+        val raw = sp.getString("last_episodes", null) ?: return null
+        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return null
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            if (obj.optString("series") != seriesId) continue
+            return LastEpisode(
+                id = obj.optString("id"),
+                season = obj.optInt("season"),
+                number = obj.optInt("number"),
+                title = obj.optString("title")
+            )
+        }
+        return null
+    }
+
+    /** Guarda o episódio assistido (no máximo 40 séries, mais recente primeiro). */
+    fun saveLastEpisode(seriesId: String, episode: LastEpisode) {
+        val arr = JSONArray()
+        arr.put(
+            JSONObject().apply {
+                put("series", seriesId)
+                put("id", episode.id)
+                put("season", episode.season)
+                put("number", episode.number)
+                put("title", episode.title)
+            }
+        )
+        val raw = sp.getString("last_episodes", null)
+        if (!raw.isNullOrBlank()) {
+            val old = runCatching { JSONArray(raw) }.getOrNull()
+            if (old != null) {
+                for (i in 0 until old.length()) {
+                    val obj = old.optJSONObject(i) ?: continue
+                    if (obj.optString("series") != seriesId && arr.length() < 40) {
+                        arr.put(obj)
+                    }
+                }
+            }
+        }
+        sp.edit().putString("last_episodes", arr.toString()).commit()
+    }
+
     // --------------------------------------------------------------- termos
 
     /** Versão do termo já aceita (0 = nunca aceitou). */

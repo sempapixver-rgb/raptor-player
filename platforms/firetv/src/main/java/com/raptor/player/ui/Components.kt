@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -476,20 +477,20 @@ fun PosterCard(
             Box(
                 Modifier
                     .align(Alignment.TopStart)
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .padding(3.dp)
+                    .clip(RoundedCornerShape(5.dp))
                     .background(Color.Black.copy(alpha = 0.45f))
-                    // A estrela é um atalho de toque. No controle, o foco fica
+                    // O coração é um atalho de toque. No controle, o foco fica
                     // no pôster inteiro (OK abre o filme); senão o D-pad
-                    // parava na estrelinha de cada capa.
+                    // parava no coração de cada capa.
                     .focusProperties { canFocus = false }
                     .clickable(onClick = onStar)
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
             ) {
                 Text(
-                    text = if (isFavorite) "★" else "☆",
-                    color = if (isFavorite) Color(0xFFFFC107) else Color.White,
-                    fontSize = 13.sp
+                    text = if (isFavorite) "♥" else "♡",
+                    color = if (isFavorite) Color(0xFFFF5C8A) else Color.White,
+                    fontSize = 11.sp
                 )
             }
 
@@ -580,6 +581,84 @@ fun PosterGrid(
                     .focusRequester(requesters[index])
                     .onFocusChanged { if (it.isFocused) focusedId = entry.id }
             )
+        }
+    }
+}
+
+// ------------------------------------------------------ barra de favoritos
+
+/**
+ * Faixa horizontal "♥ Favoritos" no topo de Filmes e Séries, visível em
+ * qualquer pasta (igual ao site). Compacta para não roubar espaço das capas.
+ */
+@Composable
+fun FavoriteStrip(
+    favorites: List<MediaEntry>,
+    onClick: (MediaEntry) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (favorites.isEmpty()) return
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(RaptorSurfaceHigh.copy(alpha = 0.3f))
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "♥ Favoritos",
+            color = Color(0xFFFF5C8A),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(end = 10.dp)
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            items(count = favorites.size, key = { favorites[it].id }) { index ->
+                val entry = favorites[index]
+                var focused by remember { mutableStateOf(false) }
+                Box(
+                    Modifier
+                        .size(width = 34.dp, height = 48.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(RaptorSurfaceHigh)
+                        .border(
+                            width = if (focused) 1.5.dp else 0.dp,
+                            color = if (focused) RaptorGreen else Color.Transparent,
+                            shape = RoundedCornerShape(5.dp)
+                        )
+                        .onFocusChanged { focused = it.isFocused }
+                        .clickable { onClick(entry) }
+                ) {
+                    if (!entry.logo.isNullOrBlank()) {
+                        AsyncImage(
+                            model = entry.logo,
+                            contentDescription = entry.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            text = entry.name.take(1).uppercase(),
+                            color = RaptorTextDim,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                    Text(
+                        text = "♥",
+                        color = Color(0xFFFF5C8A),
+                        fontSize = 9.sp,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(2.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -723,16 +802,16 @@ fun ChannelRow(
         Box(
             Modifier
                 .clip(RoundedCornerShape(6.dp))
-                // Mesmo caso do pôster: a estrela não entra na navegação do
+                // Mesmo caso do pôster: o coração não entra na navegação do
                 // controle. O foco fica na linha do canal (OK seleciona).
                 .focusProperties { canFocus = false }
                 .clickable(onClick = onStar)
                 .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
             Text(
-                text = if (isFavorite) "★" else "☆",
-                color = if (isFavorite) Color(0xFFFFC107) else RaptorTextDim,
-                fontSize = 13.sp
+                text = if (isFavorite) "♥" else "♡",
+                color = if (isFavorite) Color(0xFFFF5C8A) else RaptorTextDim,
+                fontSize = 11.sp
             )
         }
     }

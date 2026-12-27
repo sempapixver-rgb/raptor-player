@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -156,9 +158,19 @@ fun HomeScreen(session: Session, onSwitch: () -> Unit) {
             toast = "Episódio sem link de reprodução"
             return
         }
+        // Guarda o episódio que estava assistindo para mostrar "Continuar".
+        val t = item.title
+        val m = Regex("""T(\d+)\s*E(\d+)""").find(t)
+        prefs.saveLastEpisode(
+            series.id,
+            Prefs.LastEpisode(
+                id = t, // chave estável: título do episódio (mesmo usado na retomada)
+                season = m?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0,
+                number = m?.groupValues?.getOrNull(2)?.toIntOrNull() ?: 0,
+                title = t.substringAfterLast("·").trim().ifBlank { t }
+            )
+        )
         // A série entra em "Visto recentemente" ao abrir qualquer episódio.
-        // Antes só filmes e canais eram gravados, por isso a aba ficava vazia
-        // para séries.
         prefs.addRecent(series)
         recents = prefs.recents()
         playing = PlayRequest(queue, index, autoAdvance = true, allowSeek = true)
@@ -166,8 +178,10 @@ fun HomeScreen(session: Session, onSwitch: () -> Unit) {
 
     val current = playing
     val open = tab
+    var showExitConfirm by remember { mutableStateOf(false) }
 
     BackHandler(enabled = current == null && open != null) { tab = null }
+    BackHandler(enabled = current == null && open == null && !showExitConfirm) { showExitConfirm = true }
 
     Box(
         Modifier
@@ -189,6 +203,22 @@ fun HomeScreen(session: Session, onSwitch: () -> Unit) {
                 loadingLabel = preloadLabel,
                 onOpen = { tab = it }
             )
+            if (showExitConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showExitConfirm = false },
+                    title = { Text("Sair do Raptor Player?") },
+                    text = { Text("Tem certeza que deseja sair?") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showExitConfirm = false
+                            (context as? android.app.Activity)?.finishAffinity()
+                        }) { Text("Sim, sair") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showExitConfirm = false }) { Text("N?o") }
+                    }
+                )
+            }
         } else {
         Column(Modifier.fillMaxSize()) {
             // Topo limpo: sem "RAPTOR", nome da conta, relógio ou botão
@@ -228,6 +258,7 @@ fun HomeScreen(session: Session, onSwitch: () -> Unit) {
                         cacheKey = session.key(),
                         refreshKey = refreshTick,
                         active = current == null,
+                        prefs = prefs,
                         onPlayEpisode = { queue, index, series -> playEpisode(queue, index, series) },
                         onToggleFavorite = { toggleFavorite(it) }
                     )
