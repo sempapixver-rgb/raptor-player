@@ -130,3 +130,17 @@ jobs:
             Reptor-release.apk
             Reptor-FireTV.apk
           fail_on_unmatched_files: true
+
+      - name: Publicar tambem no link fixo do Fire TV (Downloader)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: firetv-latest
+          name: Raptor Player Fire TV (link do Downloader)
+          body: |
+            Mesmo APK assinado do release apk-latest, publicado aqui para os
+            codigos do Downloader que apontam para firetv-latest.
+            Build do commit ${{ github.sha }}.
+          files: |
+            Raptor-FireTV.apk
+            Reptor-FireTV.apk
+          fail_on_unmatched_files: true
