@@ -158,6 +158,9 @@ jobs:
           # reempacotar as functions a cada build. Sem isso, o cache publica as
           # functions sem dependencias e o site de ativacao quebra (502).
           npm ci --no-audit --no-fund
+          # Link fixo do 2899285 redireciona para um APK com o versionCode no
+          # nome, forçando o Downloader a baixar arquivo novo a cada versao.
+          python3 prepare_downloads.py
           cp ../Raptor-FireTV.apk public/download/Raptor-FireTV.apk
           cp ../Raptor-release.apk public/download/Raptor-release.apk
           npx --yes netlify-cli@27.20.1 deploy --prod --dir=public \

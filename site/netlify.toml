@@ -25,14 +25,19 @@
     Content-Type = "application/manifest+json"
 
 [[headers]]
-  for = "/download/*.apk"
+  for = "/download/*"
   [headers.values]
-    Content-Type = "application/vnd.android.package-archive"
-    # Sem cache: o codigo 2899285 do Downloader deve sempre baixar a versao nova.
+    # Sem cache no link fixo nem no APK versionado: o codigo 2899285 do
+    # Downloader deve sempre receber a versao mais recente.
     Cache-Control = "no-cache, no-store, must-revalidate"
     Pragma = "no-cache"
     Expires = "0"
     Access-Control-Allow-Origin = "*"
+
+[[headers]]
+  for = "/download/*.apk"
+  [headers.values]
+    Content-Type = "application/vnd.android.package-archive"
 
 [[headers]]
   for = "/*"

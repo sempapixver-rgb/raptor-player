@@ -1,2 +1,4 @@
-/f   /download/Raptor-FireTV.apk   302
-/a   /download/Raptor-release.apk  302
+/f   /download/Raptor-FireTV-v32.apk   302
+/download/Raptor-FireTV.apk   /download/Raptor-FireTV-v32.apk   302!
+/a   /download/Raptor-release-v32.apk   302
+/download/Raptor-release.apk   /download/Raptor-release-v32.apk   302!

@@ -1,0 +1,13 @@
+{
+  "versionCode": 32,
+  "versionName": "1.4.5",
+  "base": "https://raptor-player.netlify.app",
+  "firetv": {
+    "url": "https://raptor-player.netlify.app/download/Raptor-FireTV-v32.apk",
+    "sha256": "3e55eb102c1ab379884e7ba5fde9475bbef543653aae4f3ea2b4e4ad22454785"
+  },
+  "release": {
+    "url": "https://raptor-player.netlify.app/download/Raptor-release-v32.apk",
+    "sha256": "6d45f1ba2938c2678dc57256d1eabdca760590989adf84dc5fce27b42e32ff74"
+  }
+}
