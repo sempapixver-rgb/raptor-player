@@ -154,8 +154,13 @@ jobs:
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
         run: |
           set -e
+          # O deploy precisa das dependencias locais (@netlify/blobs) e de
+          # reempacotar as functions a cada build. Sem isso, o cache publica as
+          # functions sem dependencias e o site de ativacao quebra (502).
+          npm ci --no-audit --no-fund
           cp ../Raptor-FireTV.apk public/download/Raptor-FireTV.apk
           cp ../Raptor-release.apk public/download/Raptor-release.apk
           npx --yes netlify-cli@27.20.1 deploy --prod --dir=public \
+            --skip-functions-cache \
             --message "APKs do commit ${{ github.sha }}"
         working-directory: site
