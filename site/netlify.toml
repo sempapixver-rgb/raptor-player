@@ -28,7 +28,10 @@
   for = "/download/*.apk"
   [headers.values]
     Content-Type = "application/vnd.android.package-archive"
-    Cache-Control = "public, max-age=3600"
+    # Sem cache: o codigo 2899285 do Downloader deve sempre baixar a versao nova.
+    Cache-Control = "no-cache, no-store, must-revalidate"
+    Pragma = "no-cache"
+    Expires = "0"
     Access-Control-Allow-Origin = "*"
 
 [[headers]]
