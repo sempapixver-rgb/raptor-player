@@ -55,7 +55,12 @@ import kotlinx.coroutines.delay
  * button and the player test. It opens no sign-in and no media configuration.
  */
 @Composable
-fun StoreHomeScreen(onDemo: () -> Unit) {
+fun StoreHomeScreen(
+    favoriteCount: Int = 0,
+    lastTitle: String? = null,
+    onEpisodes: () -> Unit = {},
+    onFavorites: () -> Unit = {}
+) {
     val context = LocalContext.current
     val code = remember { StoreActivation.deviceCode(context) }
     val link = remember(code) { StoreActivation.siteLink(code) }
@@ -189,7 +194,7 @@ fun StoreHomeScreen(onDemo: () -> Unit) {
             Spacer(Modifier.height(10.dp))
 
             Button(
-                onClick = onDemo,
+                onClick = onEpisodes,
                 modifier = Modifier
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
@@ -197,6 +202,41 @@ fun StoreHomeScreen(onDemo: () -> Unit) {
             ) {
                 Text(
                     "▶  Test the player (sample videos)",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // "▶ VISTO / Continuar" appears only after an episode was opened.
+            if (lastTitle != null) {
+                Button(
+                    onClick = onEpisodes,
+                    modifier = Modifier
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    Text(
+                        "▶ VISTO / Continuar — $lastTitle",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
+            Button(
+                onClick = onFavorites,
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .height(46.dp)
+            ) {
+                Text(
+                    "♥ Favoritos ($favoriteCount)",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
