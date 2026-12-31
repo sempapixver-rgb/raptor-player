@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
@@ -17,8 +17,8 @@ android {
 
         vectorDrawables { useSupportLibrary = true }
 
-        // O app Ã© em portuguÃªs: descarta as traduÃ§Ãµes das bibliotecas (dezenas
-        // de idiomas) que sÃ³ ocupavam espaÃ§o no APK.
+        // O app ÃƒÂ© em portuguÃƒÂªs: descarta as traduÃƒÂ§ÃƒÂµes das bibliotecas (dezenas
+        // de idiomas) que sÃƒÂ³ ocupavam espaÃƒÂ§o no APK.
         resourceConfigurations += listOf("pt", "pt-rBR", "en")
     }
 
@@ -37,16 +37,16 @@ android {
         }
     }
 
-    // Cópias do mesmo app, com fontes separadas:
-    //  - mobile: celular / TV Box (minSdk 23) — src/mobile + src/shared
-    //  - firetv: Fire TV / Fire Stick antigos (Fire OS 5 = API 22) — src/firetv + src/shared
-    //  - store: edição de loja (somente ativação e vídeos de exemplo)
+    // CÃ³pias do mesmo app, com fontes separadas:
+    //  - mobile: celular / TV Box (minSdk 23) â€” src/mobile + src/shared
+    //  - firetv: Fire TV / Fire Stick antigos (Fire OS 5 = API 22) â€” src/firetv + src/shared
+    //  - store: ediÃ§Ã£o de loja (somente ativaÃ§Ã£o e vÃ­deos de exemplo)
     flavorDimensions += "store"
 
     productFlavors {
         create("mobile") {
             dimension = "store"
-            // Mesmo ID de sempre: atualiza o app jÃ¡ instalado.
+            // Mesmo ID de sempre: atualiza o app jÃƒÂ¡ instalado.
             buildConfigField("boolean", "IS_STORE", "false")
         }
         create("firetv") {
@@ -99,8 +99,10 @@ android {
         getByName("sony") {
             java.setSrcDirs(listOf("src/firetv/java", "src/shared/java"))
         }
+        // Store (Fire OS / Amazon): app completo com ativacao por QR/site e
+        // carregamento da lista (Xtream/M3U, http e https), mesmo pacote store.
         getByName("store") {
-            java.setSrcDirs(listOf("src/store/java"))
+            java.setSrcDirs(listOf("src/firetv/java", "src/shared/java"))
         }
     }
 
@@ -156,24 +158,29 @@ dependencies {
     add("mobileImplementation", "androidx.media3:media3-exoplayer:1.3.1")
     add("firetvImplementation", "androidx.media3:media3-exoplayer:1.3.1")
     add("sonyImplementation", "androidx.media3:media3-exoplayer:1.3.1")
+    add("storeImplementation", "androidx.media3:media3-exoplayer:1.3.1")
     add("mobileImplementation", "androidx.media3:media3-ui:1.3.1")
     add("firetvImplementation", "androidx.media3:media3-ui:1.3.1")
     add("sonyImplementation", "androidx.media3:media3-ui:1.3.1")
+    add("storeImplementation", "androidx.media3:media3-ui:1.3.1")
 
-    // HLS fica sÃ³ nas versÃµes completas. A ediÃ§Ã£o de loja toca apenas os
-    // vÃ­deos MP4 de demonstraÃ§Ã£o e nÃ£o precisa do analisador #EXTM3U.
+    // HLS fica sÃƒÂ³ nas versÃƒÂµes completas. A ediÃƒÂ§ÃƒÂ£o de loja toca apenas os
+    // vÃƒÂ­deos MP4 de demonstraÃƒÂ§ÃƒÂ£o e nÃƒÂ£o precisa do analisador #EXTM3U.
     add("mobileImplementation", "androidx.media3:media3-exoplayer-hls:1.3.1")
     add("firetvImplementation", "androidx.media3:media3-exoplayer-hls:1.3.1")
     add("sonyImplementation", "androidx.media3:media3-exoplayer-hls:1.3.1")
+    add("storeImplementation", "androidx.media3:media3-exoplayer-hls:1.3.1")
 
-    // Com os fontes completos fora do dex da loja, estas bibliotecas tambÃ©m
-    // ficam sÃ³ nas versÃµes completas.
+    // Com os fontes completos fora do dex da loja, estas bibliotecas tambÃƒÂ©m
+    // ficam sÃƒÂ³ nas versÃƒÂµes completas.
     add("mobileImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
     add("firetvImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
     add("sonyImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
+    add("storeImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
     add("mobileImplementation", "io.coil-kt:coil-compose:2.6.0")
     add("firetvImplementation", "io.coil-kt:coil-compose:2.6.0")
     add("sonyImplementation", "io.coil-kt:coil-compose:2.6.0")
+    add("storeImplementation", "io.coil-kt:coil-compose:2.6.0")
     implementation("com.google.zxing:core:3.5.3")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

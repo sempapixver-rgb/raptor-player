@@ -23,7 +23,6 @@ import com.raptor.player.ui.LoginScreen
 import com.raptor.player.ui.PlayerScreen
 import com.raptor.player.ui.STORE_TERMS_NOTICE
 import com.raptor.player.ui.STORE_TERMS_SECTIONS
-import com.raptor.player.ui.StoreScreen
 import com.raptor.player.ui.TERMS_SECTIONS
 import com.raptor.player.ui.TERMS_VERSION
 import com.raptor.player.ui.TermsScreen
@@ -82,8 +81,6 @@ class MainActivity : ComponentActivity() {
                             showCastButton = !BuildConfig.IS_STORE,
                             onClose = { demo = false }
                         )
-                    } else if (BuildConfig.IS_STORE) {
-                        StoreScreen(onDemo = { demo = true })
                     } else {
                         val current = session
                         if (current == null) {
