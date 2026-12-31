@@ -35,7 +35,7 @@ object StoreActivation {
 
     /** Link encoded in the QR code. */
     fun siteLink(code: String): String =
-        "$SITE_BASE/?code=" + URLEncoder.encode(normalize(code), "UTF-8")
+        "$SITE_BASE/ativar?code=" + URLEncoder.encode(normalize(code), "UTF-8")
 
     /** Only the characters expected by the website (A-Z 0-9). */
     fun normalize(code: String): String =

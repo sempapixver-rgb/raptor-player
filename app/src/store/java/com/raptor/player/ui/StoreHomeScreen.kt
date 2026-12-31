@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -68,14 +69,14 @@ fun StoreHomeScreen(
 
     var showQr by remember { mutableStateOf(false) }
     var qrFocused by remember { mutableStateOf(false) }
-    val qrFocus = remember { FocusRequester() }
+    val closeFocus = remember { FocusRequester() }
 
     BackHandler(enabled = showQr) { showQr = false }
 
     LaunchedEffect(showQr) {
         if (showQr) {
             delay(120)
-            runCatching { qrFocus.requestFocus() }
+            runCatching { closeFocus.requestFocus() }
         }
     }
 
@@ -297,11 +298,9 @@ fun StoreHomeScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color.White)
                                 .padding(8.dp)
-                                .focusRequester(qrFocus)
-                                .onFocusChanged { qrFocused = it.isFocused }
                                 .border(
-                                    width = if (qrFocused) 3.dp else 0.dp,
-                                    color = RaptorGreen,
+                                    width = 2.dp,
+                                    color = RaptorOutline,
                                     shape = RoundedCornerShape(12.dp)
                                 ),
                             contentAlignment = Alignment.Center
@@ -324,7 +323,10 @@ fun StoreHomeScreen(
                             fontFamily = FontFamily.Monospace
                         )
                         Spacer(Modifier.height(12.dp))
-                        TextButton(onClick = { showQr = false }) {
+                        TextButton(
+                            onClick = { showQr = false },
+                            modifier = Modifier.focusRequester(closeFocus)
+                        ) {
                             Text("Close", color = RaptorGreen, fontSize = 13.sp)
                         }
                     }

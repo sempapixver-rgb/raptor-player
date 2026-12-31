@@ -72,7 +72,7 @@ android {
             minSdk = 21
             // A Amazon exige targetSdk 36 (Fire OS 16) para novas atualizacoes.
             targetSdk = 36
-            versionCode = 26
+            versionCode = 27
             versionName = "1.3.6"
             versionNameSuffix = "-store"
             buildConfigField("boolean", "IS_STORE", "true")
