@@ -116,17 +116,17 @@ class MainActivity : ComponentActivity() {
             val text = TextView(this).apply {
                 setTextColor(Color.WHITE)
                 textSize = 16f
-                text = "O Raptor encontrou um erro ao abrir.\n\n" +
+                setText("O Raptor encontrou um erro ao abrir.\n\n" +
                     error.toString() +
-                    "\n\nTente novamente ou limpe os dados do aplicativo."
+                    "\n\nTente novamente ou limpe os dados do aplicativo.")
                 setPadding(32, 32, 32, 16)
             }
             val retry = Button(this).apply {
-                text = "Tentar novamente"
+                setText("Tentar novamente")
                 setOnClickListener { recreate() }
             }
             val reset = Button(this).apply {
-                text = "Limpar dados e reiniciar"
+                setText("Limpar dados e reiniciar")
                 setOnClickListener {
                     getSharedPreferences("raptor_session", MODE_PRIVATE)
                         .edit().clear().commit()
