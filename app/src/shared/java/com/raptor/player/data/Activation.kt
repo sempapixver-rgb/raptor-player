@@ -27,9 +27,11 @@ object Activation {
     private const val SP = "raptor_session"
     private const val KEY_CODE = "device_code"
 
+    // Mesmo tempo limite do Vega OS: sem ele o polling pode ficar pendurado
+    // e a tela de ativação para de responder no controle.
     private val http = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
     /** Código estável da TV no formato AA:BB:CC:DD:EE:FF. */
@@ -77,7 +79,11 @@ object Activation {
      * (ou se o servidor estiver fora do ar).
      */
     fun fetch(code: String): Session? {
-        val url = "$SITE_BASE/api/device?code=" + URLEncoder.encode(normalize(code), "UTF-8")
+        // Mesmo cache-buster do Vega OS: sem ele o CDN pode devolver um
+        // "pending" em cache e o app nunca percebe a ativacao pelo site.
+        val url = "$SITE_BASE/api/device?code=" +
+            URLEncoder.encode(normalize(code), "UTF-8") +
+            "&t=" + System.currentTimeMillis()
         val request = Request.Builder().url(url).get().build()
         return runCatching {
             http.newCall(request).execute().use { response ->

@@ -1,6 +1,12 @@
 package com.raptor.player
 
+import android.graphics.Color
 import android.os.Bundle
+import android.util.Log
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,8 +27,6 @@ import com.raptor.player.ui.Demo
 import com.raptor.player.ui.HomeScreen
 import com.raptor.player.ui.LoginScreen
 import com.raptor.player.ui.PlayerScreen
-import com.raptor.player.ui.STORE_TERMS_NOTICE
-import com.raptor.player.ui.STORE_TERMS_SECTIONS
 import com.raptor.player.ui.TERMS_SECTIONS
 import com.raptor.player.ui.TERMS_VERSION
 import com.raptor.player.ui.TermsScreen
@@ -38,72 +42,104 @@ class MainActivity : ComponentActivity() {
 
         val prefs = Prefs(this)
 
-        setContent {
-            RaptorTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    var session by remember { mutableStateOf<Session?>(prefs.current()) }
-                    var accepted by remember {
-                        mutableStateOf(prefs.acceptedTermsVersion() >= TERMS_VERSION)
-                    }
-                    // Modo demonstração: toca vídeos públicos de exemplo, sem
-                    // lista e sem login (usado por quem avalia o app).
-                    var demo by remember { mutableStateOf(false) }
+        try {
+            setContent {
+                RaptorTheme {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        var session by remember { mutableStateOf<Session?>(prefs.current()) }
+                        var accepted by remember {
+                            mutableStateOf(prefs.acceptedTermsVersion() >= TERMS_VERSION)
+                        }
+                        // Modo demonstração: toca vídeos públicos de exemplo, sem
+                        // lista e sem login (usado por quem avalia o app).
+                        var demo by remember { mutableStateOf(false) }
 
-                    if (!accepted) {
-                        // Primeiro acesso (ou termo novo): só libera depois do aceite.
-                        TermsScreen(
-                            onAccept = {
-                                prefs.acceptTerms(TERMS_VERSION)
-                                accepted = true
-                            },
-                            onDecline = { finish() },
-                            sections = if (BuildConfig.IS_STORE) {
-                                STORE_TERMS_SECTIONS
-                            } else {
-                                TERMS_SECTIONS
-                            },
-                            notice = if (BuildConfig.IS_STORE) {
-                                STORE_TERMS_NOTICE
-                            } else {
-                                "Este aplicativo não fornece conteúdo. " +
-                                    "É apenas um player de vídeo."
-                            }
-                        )
-                    } else if (demo) {
-                        PlayerScreen(
-                            url = Demo.first.url,
-                            title = Demo.first.title,
-                            queue = Demo.items,
-                            autoAdvance = true,
-                            showCastButton = !BuildConfig.IS_STORE,
-                            onClose = { demo = false }
-                        )
-                    } else {
-                        val current = session
-                        if (current == null) {
-                            LoginScreen(
-                                onLoggedIn = { logged ->
-                                    prefs.saveList(logged)
-                                    prefs.setCurrent(logged)
-                                    session = logged
+                        if (!accepted) {
+                            // Primeiro acesso (ou termo novo): só libera depois do aceite.
+                            TermsScreen(
+                                onAccept = {
+                                    prefs.acceptTerms(TERMS_VERSION)
+                                    accepted = true
                                 },
-                                onDemo = { demo = true }
+                                onDecline = { finish() }
+                            )
+                        } else if (demo) {
+                            PlayerScreen(
+                                url = Demo.first.url,
+                                title = Demo.first.title,
+                                queue = Demo.items,
+                                autoAdvance = true,
+                                showCastButton = !BuildConfig.IS_STORE,
+                                onClose = { demo = false }
                             )
                         } else {
-                            HomeScreen(
-                                session = current,
-                                onSwitch = {
-                                    prefs.setCurrent(null)
-                                    session = null
-                                }
-                            )
+                            val current = session
+                            if (current == null) {
+                                LoginScreen(
+                                    onLoggedIn = { logged ->
+                                        prefs.saveList(logged)
+                                        prefs.setCurrent(logged)
+                                        session = logged
+                                    },
+                                    onDemo = { demo = true }
+                                )
+                            } else {
+                                HomeScreen(
+                                    session = current,
+                                    onSwitch = {
+                                        prefs.setCurrent(null)
+                                        session = null
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
+        } catch (t: Throwable) {
+            Log.e("Raptor", "Falha ao abrir o app", t)
+            showFatalFallback(t)
+        }
+    }
+
+    /**
+     * Rede de segurança no Fire OS: se o Compose falhar ao abrir, mostra o erro
+     * e oferece "Tentar novamente" / "Limpar dados" em vez de fechar o app e
+     * devolver o usuário à tela de instalação do Downloader.
+     */
+    private fun showFatalFallback(error: Throwable) {
+        try {
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val text = TextView(this).apply {
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                text = "O Raptor encontrou um erro ao abrir.\n\n" +
+                    error.toString() +
+                    "\n\nTente novamente ou limpe os dados do aplicativo."
+                setPadding(32, 32, 32, 16)
+            }
+            val retry = Button(this).apply {
+                text = "Tentar novamente"
+                setOnClickListener { recreate() }
+            }
+            val reset = Button(this).apply {
+                text = "Limpar dados e reiniciar"
+                setOnClickListener {
+                    getSharedPreferences("raptor_session", MODE_PRIVATE)
+                        .edit().clear().commit()
+                    runCatching { cacheDir.deleteRecursively() }
+                    recreate()
+                }
+            }
+            box.addView(text)
+            box.addView(retry)
+            box.addView(reset)
+            setContentView(ScrollView(this).apply { addView(box) })
+        } catch (ignored: Throwable) {
+            throw error
         }
     }
 

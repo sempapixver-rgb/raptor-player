@@ -17,7 +17,7 @@ class RaptorApp : Application(), ImageLoaderFactory {
      * Cache próprio para as capas: sem ele, cada rolagem baixa e decodifica
      * o mesmo pôster de novo, o que deixa a navegação pesada.
      */
-    override fun newImageLoader(): ImageLoader =
+    override fun newImageLoader(): ImageLoader = runCatching {
         ImageLoader.Builder(this)
             .memoryCache {
                 MemoryCache.Builder(this)
@@ -32,6 +32,11 @@ class RaptorApp : Application(), ImageLoaderFactory {
             }
             .crossfade(false)
             .build()
+    }.getOrElse {
+        // Em sticks com pouco espaço o cache em disco pode falhar: continua
+        // funcionando só com memória, sem derrubar o app ao abrir as capas.
+        ImageLoader.Builder(this).crossfade(false).build()
+    }
 
     companion object {
         lateinit var instance: RaptorApp
